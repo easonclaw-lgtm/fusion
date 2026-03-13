@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nvmod.local/schemas/openclaw_model_schema.json",
+  "title": "OpenClaw Model Provider Schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["baseUrl", "models"],
+  "properties": {
+    "baseUrl": {
+      "type": "string",
+      "minLength": 1
+    },
+    "apiKey": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source", "provider", "id"],
+          "properties": {
+            "source": { "enum": ["env", "file", "exec"] },
+            "provider": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            },
+            "id": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "auth": {
+      "enum": ["api-key", "aws-sdk", "oauth", "token"]
+    },
+    "api": {
+      "enum": [
+        "openai-completions",
+        "openai-responses",
+        "openai-codex-responses",
+        "anthropic-messages",
+        "google-generative-ai",
+        "github-copilot",
+        "bedrock-converse-stream",
+        "ollama"
+      ]
+    },
+    "injectNumCtxForOpenAICompat": {
+      "type": "boolean"
+    },
+    "headers": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["source", "provider", "id"],
+            "properties": {
+              "source": { "enum": ["env", "file", "exec"] },
+              "provider": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "id": { "type": "string", "minLength": 1 }
+            }
+          }
+        ]
+      }
+    },
+    "authHeader": {
+      "type": "boolean"
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/modelDefinition"
+      }
+    }
+  },
+  "$defs": {
+    "modelDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "api": {
+          "enum": [
+            "openai-completions",
+            "openai-responses",
+            "openai-codex-responses",
+            "anthropic-messages",
+            "google-generative-ai",
+            "github-copilot",
+            "bedrock-converse-stream",
+            "ollama"
+          ]
+        },
+        "reasoning": {
+          "type": "boolean"
+        },
+        "input": {
+          "type": "array",
+          "items": {
+            "enum": ["text", "image"]
+          }
+        },
+        "cost": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "input": { "type": "number" },
+            "output": { "type": "number" },
+            "cacheRead": { "type": "number" },
+            "cacheWrite": { "type": "number" }
+          }
+        },
+        "contextWindow": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "maxTokens": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "compat": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "supportsStore": { "type": "boolean" },
+            "supportsDeveloperRole": { "type": "boolean" },
+            "supportsReasoningEffort": { "type": "boolean" },
+            "supportsUsageInStreaming": { "type": "boolean" },
+            "supportsTools": { "type": "boolean" },
+            "supportsStrictMode": { "type": "boolean" },
+            "maxTokensField": {
+              "enum": ["max_completion_tokens", "max_tokens"]
+            },
+            "thinkingFormat": {
+              "enum": ["openai", "zai", "qwen"]
+            },
+            "requiresToolResultName": { "type": "boolean" },
+            "requiresAssistantAfterToolResult": { "type": "boolean" },
+            "requiresThinkingAsText": { "type": "boolean" },
+            "requiresMistralToolIds": { "type": "boolean" },
+            "requiresOpenAiAnthropicToolPayload": { "type": "boolean" }
+          }
+        }
+      }
+    }
+  }
+}

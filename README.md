@@ -1,0 +1,23 @@
+# Fusion
+
+Fusion is the extracted standalone control-engine project carried forward from
+the `v0.1.1` closeout of the NVMOD rebuild.
+
+This repository contains:
+
+- the extracted artifact-driven control-engine layers
+- the NVIDIA discovery adapter
+- the first advisory-only AI discovery review path
+- the Thin CLI used to exercise the local system
+
+Phase baseline:
+
+- `v0.1.1`
+- `v0.1.1-nv`
+- `v0.1.1-ai`
+
+See:
+
+- `docs/v0_1_1_closeout_summary.md`
+- `docs/model_routing_control_engine_architecture_v6.md`
+- `docs/fusion_extraction_plan_v1.md`
