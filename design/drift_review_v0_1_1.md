@@ -15,10 +15,10 @@ pipeline-walk validation flow:
 
 Baseline used for comparison:
 
-- `docs/model_routing_control_engine_architecture_v6.md`
+- `design/model_routing_control_engine_architecture_v6.md`
 - `docs/data_model_schema_spec_v3.md`
 - `docs/openclaw_integration_spec_v3.md`
-- `docs/ai_usage_decision_matrix_v1.md`
+- `design/ai_usage_decision_matrix_v1.md`
 - `docs/pipeline_walk_validation_flow_v1.md`
 
 ## 1. Layer ownership
