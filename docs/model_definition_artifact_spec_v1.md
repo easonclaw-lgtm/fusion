@@ -7,7 +7,7 @@ Runtime Integration catalog-registration seam in `v0.1.1`.
 
 Its purpose is to replace ad hoc externally supplied OpenClaw model-definition
 files with a stable local artifact that Runtime Integration and the Thin CLI can
-consume as the normal path.
+consume as the authoritative apply-time path.
 
 This is a seam-closure artifact, not a new decision layer.
 
@@ -199,13 +199,19 @@ Runtime Integration apply additionally consumes:
 
 only to execute catalog registration changes already decided upstream.
 
+During apply, Runtime Integration may still reuse currently configured OpenClaw definitions for model IDs that are already registered in the runtime catalog. That is deliberate reconciliation behavior for existing runtime state, not a second authority for new desired registrations.
+
 ## Relationship to Thin CLI
 
-The Thin CLI should treat this artifact as the default local path for OpenClaw
-registration apply.
+The Thin CLI should treat this artifact as the authoritative local path for
+OpenClaw registration apply.
 
-In `v0.1.1`, `integration apply` should prefer the canonical artifact over ad
-hoc external definition injection when the artifact is available.
+In the first bounded `v0.2` hardening pass:
+
+- `integration apply` expects the canonical artifact shape when
+  `--model-definitions` is supplied
+- legacy rendered-definition payloads are not accepted
+- explicit `--model-definitions` input must hard-require the canonical artifact shape
 
 ## Stability expectations
 

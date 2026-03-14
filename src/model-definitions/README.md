@@ -7,6 +7,8 @@ It produces the canonical local artifact:
 
 - `outputs/openclaw.model_definitions.latest.json`
 
+This artifact is the authoritative apply-time registration input for OpenClaw Runtime Integration.
+
 ## Responsibilities
 
 - build deterministic OpenClaw model-definition rows from:
@@ -77,6 +79,13 @@ Create an apply-time lookup index with:
 ```ts
 const definitionsById = createOpenClawModelDefinitionIndex(artifact);
 ```
+
+The normal operator flow is:
+
+- `model-definitions build`
+- `integration apply`
+
+not direct rendered-definition injection.
 
 ## Testing
 

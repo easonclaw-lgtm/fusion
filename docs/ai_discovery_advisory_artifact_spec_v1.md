@@ -70,6 +70,16 @@ Optional append-only audit artifact:
 The append-only audit path is optional in `v0.1.1-ai`. The latest snapshot
 artifact is the primary contract.
 
+## Role classification
+
+- audience:
+  - operator-facing with structured machine readability
+- authority class:
+  - advisory-only
+- contract stance:
+  - valid to inspect or post-process read-only
+  - not part of the canonical control-artifact chain
+
 ## Input selection policy
 
 `v0.1.1-ai` uses one explicit input selection policy:

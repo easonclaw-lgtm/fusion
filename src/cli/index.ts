@@ -1,7 +1,5 @@
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import JSON5 from "json5";
 import {
   buildAiDiscoveryAdvisoryArtifact,
   createFakeAiDiscoveryAdvisoryBackend,
@@ -16,6 +14,7 @@ import {
 } from "../agent-policy/index.js";
 import {
   buildOpenClawModelDefinitionsArtifact,
+  type OpenClawModelDefinitionsArtifact,
   writeOpenClawModelDefinitionsArtifact,
 } from "../model-definitions/index.js";
 import {
@@ -60,7 +59,6 @@ import {
   writeOpenClawConfig,
   type OpenClawConfigDocument,
 } from "../orchestrators/openclaw/config_updater.js";
-import type { OpenClawModelDefinition } from "../orchestrators/openclaw/renderer.js";
 
 type CliStdIO = {
   stdout(message: string): void;
@@ -105,8 +103,12 @@ function usage(): string {
     "  ai-discovery-advisory build [--input-file <path>] [--catalog-url <url>] [--generated-at <iso>] [--backend fake|gemini] [--max-rows <n>] [--json]",
     "  model-definitions build --profiles-file <path> [--registry <path>] [--generated-at <iso>] [--json]",
     "  integration plan [--runtime-context <path>] [--agent-policies <path>] [--promotion <path>] [--routing <path>] [--generated-at <iso>] [--json]",
-    "  integration apply [--config-path <path>] [--runtime-context <path>] [--agent-policies <path>] [--promotion <path>] [--routing <path>] [--model-definitions <path>] [--generated-at <iso>] [--json]",
+    "  integration apply [--config-path <path>] [--runtime-context <path>] [--agent-policies <path>] [--promotion <path>] [--routing <path>] [--model-definitions <canonical-artifact-path>] [--generated-at <iso>] [--json]",
     "  status [--status <path>] [--json]",
+    "",
+    "Notes:",
+    "  --model-definitions expects the canonical OpenClaw model-definitions artifact shape.",
+    "  Legacy rendered definition payloads are not accepted.",
     "",
   ].join("\n");
 }
@@ -184,30 +186,38 @@ function normalizePolicyInputRecords(records: AgentPolicyInputRecord[] | undefin
   return Array.isArray(records) ? records : [];
 }
 
-function parseModelDefinitions(contents: string): Record<string, OpenClawModelDefinition> {
-  const parsed = JSON5.parse(contents) as unknown;
-  if (Array.isArray(parsed)) {
-    return Object.fromEntries(
-      parsed
-        .filter((entry): entry is OpenClawModelDefinition => Boolean(entry && typeof entry === "object" && "id" in entry))
-        .map((entry) => [entry.id, entry] as const),
+type LoadedIntegrationApplyModelDefinitions = {
+  modelDefinitionsArtifact: OpenClawModelDefinitionsArtifact | null;
+  sourcePath: string | null;
+  sourceMode: "canonical_artifact" | "none";
+};
+
+async function loadIntegrationApplyModelDefinitions(
+  modelDefinitionsPath: string | undefined,
+): Promise<LoadedIntegrationApplyModelDefinitions> {
+  if (!modelDefinitionsPath) {
+    const loadedArtifact = await loadOptionalOpenClawModelDefinitionsArtifact();
+    return {
+      modelDefinitionsArtifact: loadedArtifact?.artifact ?? null,
+      sourcePath: loadedArtifact?.path ?? null,
+      sourceMode: loadedArtifact ? "canonical_artifact" : "none",
+    };
+  }
+
+  const resolvedPath = resolve(modelDefinitionsPath);
+  try {
+    const loadedArtifact = await loadOptionalOpenClawModelDefinitionsArtifact(modelDefinitionsPath);
+    return {
+      modelDefinitionsArtifact: loadedArtifact?.artifact ?? null,
+      sourcePath: loadedArtifact?.path ?? resolvedPath,
+      sourceMode: "canonical_artifact",
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Failed to load ${resolvedPath} as the canonical OpenClaw model-definitions artifact. Explicit --model-definitions input now requires the canonical artifact shape; legacy rendered-definition payloads are no longer supported. Parse error: ${message}`,
     );
   }
-  if (parsed && typeof parsed === "object") {
-    if ("models" in (parsed as Record<string, unknown>) && Array.isArray((parsed as { models?: unknown[] }).models)) {
-      return Object.fromEntries(
-        ((parsed as { models: unknown[] }).models)
-          .filter((entry): entry is OpenClawModelDefinition => Boolean(entry && typeof entry === "object" && "id" in entry))
-          .map((entry) => [entry.id, entry] as const),
-      );
-    }
-    return Object.fromEntries(
-      Object.entries(parsed as Record<string, unknown>)
-        .filter(([, value]) => Boolean(value && typeof value === "object" && "id" in (value as Record<string, unknown>)))
-        .map(([key, value]) => [key, value as OpenClawModelDefinition] as const),
-    );
-  }
-  throw new Error("Model definitions file must contain an object, array, or { models: [...] } payload.");
 }
 
 function renderStatusSummary(statusPath: string, status: Awaited<ReturnType<typeof loadStatusArtifact>>["artifact"]): string {
@@ -425,21 +435,19 @@ async function runIntegrationApply(flags: Map<string, string | true>, deps: Thin
   }
   const config = await deps.readOpenClawConfig(configPath);
   const modelDefinitionsPath = optionalFlag(flags, "--model-definitions");
-  let loadedModelDefinitionsArtifact = null;
-  let modelDefinitionsById: Record<string, OpenClawModelDefinition> | undefined;
-  try {
-    loadedModelDefinitionsArtifact = await loadOptionalOpenClawModelDefinitionsArtifact(modelDefinitionsPath);
-  } catch (error) {
-    if (!modelDefinitionsPath) {
-      throw error;
-    }
-    modelDefinitionsById = parseModelDefinitions(await readFile(resolve(modelDefinitionsPath), "utf8"));
+  const loadedModelDefinitions = await loadIntegrationApplyModelDefinitions(modelDefinitionsPath);
+  if (
+    loadedModelDefinitions.modelDefinitionsArtifact == null
+    && plan.integration_actions.some((action) => action.action_type === "register_model" || action.action_type === "unregister_model")
+  ) {
+    io.stderr(
+      "No canonical OpenClaw model-definitions artifact was available for registration apply. Registration-dependent actions may be skipped. Run `model-definitions build` to produce the authoritative apply-time artifact.\n",
+    );
   }
   const applied = applyRuntimeIntegrationPlan({
     config,
     plan,
-    modelDefinitionsArtifact: loadedModelDefinitionsArtifact?.artifact,
-    modelDefinitionsById,
+    modelDefinitionsArtifact: loadedModelDefinitions.modelDefinitionsArtifact ?? undefined,
   });
   await deps.writeOpenClawConfig(configPath, applied.config);
   const statusPath = await writeStatusArtifact(plan.status);
@@ -458,7 +466,8 @@ async function runIntegrationApply(flags: Map<string, string | true>, deps: Thin
     "INTEGRATION APPLY",
     `  config: ${configPath}`,
     `  status: ${statusPath}`,
-    `  model_definitions: ${loadedModelDefinitionsArtifact?.path ?? (modelDefinitionsPath ? resolve(modelDefinitionsPath) : "none")}`,
+    `  model_definitions: ${loadedModelDefinitions.sourcePath ?? "none"}`,
+    `  model_definitions_mode: ${loadedModelDefinitions.sourceMode}`,
     `  applied: ${applied.applied_integration_actions.length}`,
     `  skipped: ${applied.skipped_integration_actions.length}`,
     `  integration_audit: ${integrationAuditPath}`,

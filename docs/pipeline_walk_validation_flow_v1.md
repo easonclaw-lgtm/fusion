@@ -102,8 +102,8 @@ At the end of the walk:
   dedicated Thin CLI commands
 - image requirements and image-model preferences remain advisory in Runtime
   Integration
-- direct rendered-definition fallback for `integration apply --model-definitions`
-  still exists as transition behavior, but this walk does not use it
+- explicit `--model-definitions` input now requires the canonical OpenClaw
+  model-definitions artifact shape
 
 ## Why this flow exists before the drift review
 

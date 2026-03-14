@@ -24,15 +24,13 @@ function resolveDesiredCatalog(params: {
   config: OpenClawConfigDocument;
   desiredModelIds: string[];
   artifactDefinitionsById?: Map<string, OpenClawModelDefinition>;
-  modelDefinitionsById?: Record<string, OpenClawModelDefinition>;
 }): OpenClawModelDefinition[] | null {
   const currentModels = extractCurrentProviderModels(params.config);
   const nextModels: OpenClawModelDefinition[] = [];
 
   for (const modelId of params.desiredModelIds) {
     const current = currentModels.get(modelId);
-    const supplied = params.artifactDefinitionsById?.get(modelId) ?? params.modelDefinitionsById?.[modelId];
-    const resolved = current ?? supplied ?? null;
+    const resolved = current ?? params.artifactDefinitionsById?.get(modelId) ?? null;
     if (!resolved) {
       return null;
     }
@@ -106,7 +104,6 @@ export function applyRuntimeIntegrationPlan(params: RuntimeIntegrationApplyParam
       config: nextConfig,
       desiredModelIds,
       artifactDefinitionsById,
-      modelDefinitionsById: params.modelDefinitionsById,
     });
     if (!desiredCatalog) {
       skipped.push(...registrationActions);

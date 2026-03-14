@@ -147,6 +147,11 @@ function createRoutingCandidateRows(params: {
     return [];
   }
 
+  // Runtime Integration may only filter already-routed candidates by bounded
+  // legality and declarative policy constraints. Do not add local re-ranking,
+  // rescoring, or new selection heuristics here. If this layer ever needs to
+  // choose among surviving routed candidates by new preference logic, that is a
+  // relocation trigger rather than an in-place extension.
   const candidateOfferingIds = [
     params.routingDecision.selected_offering_id,
     ...params.routingDecision.fallback_chain,
@@ -180,6 +185,14 @@ function resolveDesiredBinding(params: {
   promotionByOffering: Map<string, PromotionRow>;
   promotionByModel: Map<string, PromotionRow>;
 }): RuntimeIntegrationResolvedBinding {
+  // This remains explicit bounded reconciliation authority for now:
+  // 1. consume routed candidate order from Routing
+  // 2. filter by current legal/provider/backup constraints
+  // 3. apply declared pinned-model overrides
+  // 4. shape fallbacks without inventing new ranking semantics
+  //
+  // It must not evolve into an independent routing surface that re-ranks,
+  // re-selects, or executes broader preference semantics locally.
   const advisories = buildPolicyAdvisories(params.policy);
   const routingCandidateRows = createRoutingCandidateRows({
     routingDecision: params.routingDecision,

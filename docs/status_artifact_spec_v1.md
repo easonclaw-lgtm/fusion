@@ -41,6 +41,16 @@ It should not become:
 
 - Runtime Integration
 
+## Role Classification
+
+- audience:
+  - operator-facing
+- authority class:
+  - derived/operator-facing
+- machine-contract stance:
+  - readable by tools, but not the canonical machine authority for observed
+    state, desired policy, routing, or promotion
+
 ## Primary Consumers
 
 - Thin CLI `status`
@@ -72,6 +82,9 @@ Defines which models are legal for runtime publication and action.
 Defines workload-level selection and fallback ordering.
 
 `status.latest.json` reflects desired default and per-agent bindings derived from Routing plus Agent Policy constraints.
+It must not become an alternate place where routed candidates are re-ranked or broader policy semantics are executed.
+It also must not be elevated into a general machine-facing replacement for the
+canonical artifact chain that Runtime Integration consumes.
 
 ## Schema
 

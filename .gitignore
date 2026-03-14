@@ -3,4 +3,5 @@ dist/
 coverage/
 outputs/
 audit/
+local/
 .DS_Store

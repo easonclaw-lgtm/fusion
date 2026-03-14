@@ -31,6 +31,13 @@ v0.1 must align to current OpenClaw behavior. Do not invent unsupported config s
 - `outputs/promotion.latest.json`
 - `outputs/routing.latest.json`
 
+Apply-time registration additionally consumes:
+
+- `outputs/openclaw.model_definitions.latest.json`
+
+This canonical model-definition artifact is the authoritative registration input for Runtime Integration apply.
+Current runtime config may continue to supply already-registered model definitions during reconciliation apply, but only for model IDs that are already present in the runtime catalog. Current config is not the authority for introducing new desired registrations.
+
 ## Publication Rules
 If an offering is legal for runtime execution, it must be registered in OpenClaw.
 
@@ -54,3 +61,8 @@ Preferred for supported assignment and runtime switch operations.
 
 ## Notes
 `status.latest.json` is an operator-facing status summary. The canonical machine input remains `runtime_context.latest.json`.
+The append-only audit logs are machine-readable history surfaces, but they are
+not replacements for current canonical artifacts or operator-facing status.
+
+Explicit `--model-definitions` input must use the canonical artifact shape.
+Legacy rendered-definition payloads are not accepted.

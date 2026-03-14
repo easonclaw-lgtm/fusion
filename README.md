@@ -21,3 +21,4 @@ See:
 - `design/v0_1_1_closeout_summary.md`
 - `design/model_routing_control_engine_architecture_v6.md`
 - `design/fusion_extraction_plan_v1.md`
+- `docs/operator_runbook_and_diagnostics_v1.md`

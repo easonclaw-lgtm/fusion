@@ -17,6 +17,7 @@ In v0.1 it is responsible for producing:
   - `outputs/promotion.latest.json`
   - `outputs/routing.latest.json`
 - compute the minimal runtime changes required to reconcile observed state with desired policy and approved legality
+- perform the current explicit contextual binding resolution required to turn Routing plus Agent Policy constraints into desired default and per-agent bindings
 - separate planning from config-apply helpers and audit persistence
 - keep OpenClaw-specific application narrow and explicit
 
@@ -27,8 +28,15 @@ This layer does not:
 - compute scores
 - decide promotion legality
 - compute routing
+- become advisory or AI authority
 - infer policy intent from OpenClaw config
 - invent unsupported OpenClaw semantics
+
+Current explicit boundary:
+
+- Runtime Integration may determine desired registration, desired bindings, and switch plans from already-approved upstream artifacts plus current Agent Policy constraints.
+- Runtime Integration may not redefine scoring, promotion legality, routing authority, or canonical upstream artifacts.
+- The status artifact produced here remains operator-facing output, not canonical machine state.
 
 ## Internal Split
 
@@ -65,13 +73,27 @@ Current v0.1 behavior:
 - fallback lists are deduplicated and truncated to `max_fallbacks`
 - session switch actions are planned only when a live session differs from the desired primary model
 
+This contextual binding resolution is intentionally visible and bounded in the module contract for now. It is not meant to imply that Runtime Integration owns long-term routing authority outside this explicit reconciliation surface.
+
+Review guardrails for this area:
+
+- allowed here:
+  - filtering already-routed candidates by promotion legality, provider allow-lists, backup posture, and pinned-model constraints
+  - preserving routed candidate order after that bounded filtering
+  - surfacing non-executed policy fields as advisories only
+- not allowed here:
+  - rescoring or re-ranking surviving candidates
+  - turning `preference_mode`, `image_requirement`, or `switching_aggressiveness` into new selection authority
+  - redefining Routing output as if Runtime Integration were the primary decision layer
+
 ## Apply Rules
 
 The config-apply helper is intentionally narrower than planning:
 
 - it can always apply supported default and per-agent model preference updates when referenced model IDs are registered
-- it prefers the canonical `outputs/openclaw.model_definitions.latest.json` artifact for catalog registration apply
-- it can still accept direct rendered model definitions as a transition fallback
+- the canonical `outputs/openclaw.model_definitions.latest.json` artifact is the authoritative apply-time registration input
+- already-registered model IDs may continue using their currently configured OpenClaw definitions during reconciliation apply
+- current runtime config is not authority for introducing new desired model registrations; new desired registrations require the canonical artifact
 - if required model definitions are missing, registration actions are skipped instead of guessed
 
 This keeps Runtime Integration honest about the current OpenClaw adapter boundary.
@@ -79,6 +101,8 @@ This keeps Runtime Integration honest about the current OpenClaw adapter boundar
 ## Artifact Boundary
 
 Planning must consume the extracted artifacts directly rather than re-inspecting OpenClaw ad hoc. Apply helpers may additionally consume the current OpenClaw config and the canonical OpenClaw model-definition artifact because those are adapter concerns, not control-layer decisions.
+
+Current-config-first reuse for already-registered model IDs is deliberate adapter-level reconciliation behavior, not temporary fallback debt. It allows Runtime Integration apply to preserve existing executable definitions for models that are already present in the runtime catalog while keeping the canonical artifact authoritative for any newly introduced desired registrations.
 
 ## Usage
 

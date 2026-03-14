@@ -351,6 +351,10 @@ function makeModelDefinitionsArtifact(ids: string[]): OpenClawModelDefinitionsAr
   };
 }
 
+function makeLegacyRenderedModelDefinitions(ids: string[]) {
+  return ids.map((id) => ({ id, name: id }));
+}
+
 async function seedIntegrationArtifacts(projectRoot: string): Promise<void> {
   await mkdir(join(projectRoot, "outputs"), { recursive: true });
   await writeFile(join(projectRoot, "outputs", "runtime_context.latest.json"), `${JSON.stringify(makeRuntimeContext(), null, 2)}\n`, "utf8");
@@ -698,6 +702,258 @@ describe("thin-cli", () => {
         fallbacks: ["nvidia/b"],
       });
       expect(await readFile(join(projectRoot, "audit", "integration.changes.jsonl"), "utf8")).toContain("\"action_type\":\"register_model\"");
+    });
+  });
+
+  it("accepts an explicit canonical model-definitions artifact path for integration apply without deprecation warnings", async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), "nvmod-thin-cli-apply-canonical-path-"));
+    const configPath = join(projectRoot, "openclaw.json");
+    const modelDefinitionsPath = join(projectRoot, "canonical-model-definitions.json");
+    const config: OpenClawConfigDocument = {
+      models: {
+        providers: {
+          nvidia: {
+            models: [{ id: "nvidia/a", name: "nvidia/a" }],
+          },
+        },
+      },
+      agents: {
+        defaults: {
+          model: "nvidia/a",
+        },
+        list: [{ id: "main", model: "nvidia/a" }],
+      },
+    };
+    const runtimeContext = makeRuntimeContext({
+      config_path: configPath,
+      registered_model_ids: ["nvidia/a"],
+      default_bindings: {
+        primary: "nvidia/a",
+        fallbacks: [],
+        image_primary: null,
+        image_fallbacks: [],
+      },
+      agent_bindings: [
+        {
+          agent_id: "main",
+          model: {
+            primary: "nvidia/a",
+            fallbacks: [],
+          },
+          image_model: {
+            primary: null,
+            fallbacks: [],
+          },
+          active_sessions: [],
+        },
+      ],
+      active_sessions: [],
+    });
+    const terminal = makeIo();
+
+    await withProjectRoot(projectRoot, async () => {
+      await mkdir(join(projectRoot, "outputs"), { recursive: true });
+      await writeFile(join(projectRoot, "outputs", "runtime_context.latest.json"), `${JSON.stringify(runtimeContext, null, 2)}\n`, "utf8");
+      await writeFile(join(projectRoot, "outputs", "agent_policies.latest.json"), `${JSON.stringify(makeAgentPolicies(), null, 2)}\n`, "utf8");
+      await writeFile(join(projectRoot, "outputs", "promotion.latest.json"), `${JSON.stringify(makePromotion(), null, 2)}\n`, "utf8");
+      await writeFile(join(projectRoot, "outputs", "routing.latest.json"), `${JSON.stringify(makeRouting(), null, 2)}\n`, "utf8");
+      await writeFile(modelDefinitionsPath, `${JSON.stringify(makeModelDefinitionsArtifact(["nvidia/b"]), null, 2)}\n`, "utf8");
+
+      const exitCode = await runThinCli(
+        ["integration", "apply", "--model-definitions", modelDefinitionsPath, "--generated-at", "2026-03-12T11:30:00Z"],
+        {
+          readOpenClawConfig: async () => config,
+          writeOpenClawConfig: async () => undefined,
+          loadOpenClawAgents: async () => [],
+          loadOpenClawSessions: async () => [],
+        },
+        terminal.io,
+      );
+
+      expect(exitCode).toBe(0);
+      expect(terminal.getStdout()).toContain("model_definitions_mode: canonical_artifact");
+      expect(terminal.getStderr()).not.toContain("DEPRECATED:");
+    });
+  });
+
+  it("fails integration apply when given legacy rendered model definitions", async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), "nvmod-thin-cli-apply-legacy-model-defs-"));
+    const configPath = join(projectRoot, "openclaw.json");
+    const legacyModelDefinitionsPath = join(projectRoot, "legacy-model-definitions.json");
+    const config: OpenClawConfigDocument = {
+      models: {
+        providers: {
+          nvidia: {
+            models: [{ id: "nvidia/a", name: "nvidia/a" }],
+          },
+        },
+      },
+      agents: {
+        defaults: {
+          model: "nvidia/a",
+        },
+        list: [{ id: "main", model: "nvidia/a" }],
+      },
+    };
+    const runtimeContext = makeRuntimeContext({
+      config_path: configPath,
+      registered_model_ids: ["nvidia/a"],
+      default_bindings: {
+        primary: "nvidia/a",
+        fallbacks: [],
+        image_primary: null,
+        image_fallbacks: [],
+      },
+      agent_bindings: [
+        {
+          agent_id: "main",
+          model: {
+            primary: "nvidia/a",
+            fallbacks: [],
+          },
+          image_model: {
+            primary: null,
+            fallbacks: [],
+          },
+          active_sessions: [],
+        },
+      ],
+      active_sessions: [],
+    });
+    const terminal = makeIo();
+
+    await withProjectRoot(projectRoot, async () => {
+      await mkdir(join(projectRoot, "outputs"), { recursive: true });
+      await writeFile(join(projectRoot, "outputs", "runtime_context.latest.json"), `${JSON.stringify(runtimeContext, null, 2)}\n`, "utf8");
+      await writeFile(join(projectRoot, "outputs", "agent_policies.latest.json"), `${JSON.stringify(makeAgentPolicies(), null, 2)}\n`, "utf8");
+      await writeFile(join(projectRoot, "outputs", "promotion.latest.json"), `${JSON.stringify(makePromotion(), null, 2)}\n`, "utf8");
+      await writeFile(join(projectRoot, "outputs", "routing.latest.json"), `${JSON.stringify(makeRouting(), null, 2)}\n`, "utf8");
+      await writeFile(legacyModelDefinitionsPath, `${JSON.stringify(makeLegacyRenderedModelDefinitions(["nvidia/b"]), null, 2)}\n`, "utf8");
+
+      const exitCode = await runThinCli(
+        ["integration", "apply", "--model-definitions", legacyModelDefinitionsPath, "--generated-at", "2026-03-12T11:30:00Z"],
+        {
+          readOpenClawConfig: async () => config,
+          writeOpenClawConfig: async () => undefined,
+          loadOpenClawAgents: async () => [],
+          loadOpenClawSessions: async () => [],
+        },
+        terminal.io,
+      );
+
+      expect(exitCode).toBe(1);
+      expect(terminal.getStderr()).toContain("canonical OpenClaw model-definitions artifact");
+      expect(terminal.getStderr()).toContain("legacy rendered-definition payloads are no longer supported");
+    });
+  });
+
+  it("fails integration apply with an explicit unsupported non-canonical model-definitions input", async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), "nvmod-thin-cli-apply-invalid-model-defs-"));
+    const invalidModelDefinitionsPath = join(projectRoot, "invalid-model-definitions.json");
+    const terminal = makeIo();
+
+    await withProjectRoot(projectRoot, async () => {
+      await seedIntegrationArtifacts(projectRoot);
+      await writeFile(invalidModelDefinitionsPath, "\"not-a-model-definition-payload\"\n", "utf8");
+
+      const exitCode = await runThinCli(
+        ["integration", "apply", "--model-definitions", invalidModelDefinitionsPath, "--generated-at", "2026-03-12T11:30:00Z"],
+        {
+          readOpenClawConfig: async () => ({
+            models: {
+              providers: {
+                nvidia: {
+                  models: [{ id: "nvidia/a", name: "nvidia/a" }, { id: "nvidia/b", name: "nvidia/b" }],
+                },
+              },
+            },
+            agents: {
+              defaults: {
+                model: "nvidia/a",
+              },
+              list: [{ id: "main", model: "nvidia/a" }],
+            },
+          }),
+          writeOpenClawConfig: async () => undefined,
+          loadOpenClawAgents: async () => [],
+          loadOpenClawSessions: async () => [],
+        },
+        terminal.io,
+      );
+
+      expect(exitCode).toBe(1);
+      expect(terminal.getStderr()).toContain("Failed to load");
+      expect(terminal.getStderr()).toContain("canonical OpenClaw model-definitions artifact");
+      expect(terminal.getStderr()).toContain("legacy rendered-definition payloads are no longer supported");
+    });
+  });
+
+  it("warns when registration apply lacks the canonical model-definitions artifact", async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), "nvmod-thin-cli-apply-missing-model-defs-"));
+    const configPath = join(projectRoot, "openclaw.json");
+    const config: OpenClawConfigDocument = {
+      models: {
+        providers: {
+          nvidia: {
+            models: [{ id: "nvidia/a", name: "nvidia/a" }],
+          },
+        },
+      },
+      agents: {
+        defaults: {
+          model: "nvidia/a",
+        },
+        list: [{ id: "main", model: "nvidia/a" }],
+      },
+    };
+    const runtimeContext = makeRuntimeContext({
+      config_path: configPath,
+      registered_model_ids: ["nvidia/a"],
+      default_bindings: {
+        primary: "nvidia/a",
+        fallbacks: [],
+        image_primary: null,
+        image_fallbacks: [],
+      },
+      agent_bindings: [
+        {
+          agent_id: "main",
+          model: {
+            primary: "nvidia/a",
+            fallbacks: [],
+          },
+          image_model: {
+            primary: null,
+            fallbacks: [],
+          },
+          active_sessions: [],
+        },
+      ],
+      active_sessions: [],
+    });
+    const terminal = makeIo();
+
+    await withProjectRoot(projectRoot, async () => {
+      await mkdir(join(projectRoot, "outputs"), { recursive: true });
+      await writeFile(join(projectRoot, "outputs", "runtime_context.latest.json"), `${JSON.stringify(runtimeContext, null, 2)}\n`, "utf8");
+      await writeFile(join(projectRoot, "outputs", "agent_policies.latest.json"), `${JSON.stringify(makeAgentPolicies(), null, 2)}\n`, "utf8");
+      await writeFile(join(projectRoot, "outputs", "promotion.latest.json"), `${JSON.stringify(makePromotion(), null, 2)}\n`, "utf8");
+      await writeFile(join(projectRoot, "outputs", "routing.latest.json"), `${JSON.stringify(makeRouting(), null, 2)}\n`, "utf8");
+
+      const exitCode = await runThinCli(
+        ["integration", "apply", "--generated-at", "2026-03-12T11:30:00Z"],
+        {
+          readOpenClawConfig: async () => config,
+          writeOpenClawConfig: async () => undefined,
+          loadOpenClawAgents: async () => [],
+          loadOpenClawSessions: async () => [],
+        },
+        terminal.io,
+      );
+
+      expect(exitCode).toBe(0);
+      expect(terminal.getStdout()).toContain("model_definitions_mode: none");
+      expect(terminal.getStderr()).toContain("No canonical OpenClaw model-definitions artifact was available for registration apply.");
     });
   });
 

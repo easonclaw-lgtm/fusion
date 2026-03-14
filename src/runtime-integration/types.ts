@@ -120,7 +120,6 @@ export type RuntimeIntegrationApplyParams = {
   config: OpenClawConfigDocument;
   plan: RuntimeIntegrationPlan;
   modelDefinitionsArtifact?: OpenClawModelDefinitionsArtifact;
-  modelDefinitionsById?: Record<string, OpenClawModelDefinition>;
 };
 
 export type RuntimeIntegrationApplyResult = {

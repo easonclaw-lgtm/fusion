@@ -265,6 +265,8 @@ describe("runtime-integration", () => {
     expect(plan.status.defaults.in_sync).toBe(true);
     expect(plan.status.agents[0]?.in_sync).toBe(true);
     expect(plan.status.sessions[0]?.requires_switch).toBe(false);
+    expect(plan.status).not.toHaveProperty("decisions");
+    expect(plan.status).not.toHaveProperty("rows");
   });
 
   it("builds the same plan regardless of input order", () => {
@@ -542,6 +544,101 @@ describe("runtime-integration", () => {
     });
   });
 
+  it("preserves surviving routed candidate order instead of re-ranking locally", () => {
+    const plan = buildRuntimeIntegrationPlan({
+      generatedAt: "2026-03-12T11:30:00Z",
+      runtimeContext: makeRuntimeContext({
+        registered_model_ids: ["nvidia/a", "nvidia/b", "nvidia/c"],
+        default_bindings: {
+          primary: "nvidia/a",
+          fallbacks: [],
+          image_primary: null,
+          image_fallbacks: [],
+        },
+      }),
+      agentPolicies: makeAgentPolicies({
+        default_policy: {
+          ...makeAgentPolicies().default_policy,
+          allowed_providers: ["nvidia"],
+          fallback_policy: {
+            allow_backup: true,
+            max_fallbacks: 2,
+            pinned_primary: null,
+            pinned_fallbacks: [],
+          },
+        },
+        policies: [
+          {
+            ...makeAgentPolicies().policies[0]!,
+            allowed_providers: ["nvidia"],
+            fallback_policy: {
+              allow_backup: true,
+              max_fallbacks: 2,
+              pinned_primary: null,
+              pinned_fallbacks: [],
+            },
+          },
+        ],
+      }),
+      promotion: makePromotion({
+        pool_counts: { active: 3, backup: 0, candidate: 0, quarantine: 0 },
+        rows: [
+          {
+            ...makePromotion().rows[0]!,
+            offering_id: "off-openrouter",
+            provider_id: "openrouter",
+            model_id: "openrouter/a",
+          },
+          {
+            ...makePromotion().rows[0]!,
+            offering_id: "off-nvidia-b",
+            provider_id: "nvidia",
+            model_id: "nvidia/b",
+            best_workload_score: 0.7,
+            average_workload_score: 0.65,
+          },
+          {
+            ...makePromotion().rows[0]!,
+            offering_id: "off-nvidia-c",
+            provider_id: "nvidia",
+            model_id: "nvidia/c",
+            best_workload_score: 0.99,
+            average_workload_score: 0.98,
+          },
+        ],
+      }),
+      routing: makeRouting({
+        decisions: [
+          {
+            ...makeRouting().decisions[0]!,
+            selected_offering_id: "off-openrouter",
+            selected_provider_id: "openrouter",
+            selected_model_id: "openrouter/a",
+            fallback_chain: ["off-nvidia-b", "off-nvidia-c"],
+            freshness_summary: {
+              selected_offering: "fresh",
+              fallback_chain: {
+                "off-nvidia-b": "fresh",
+                "off-nvidia-c": "fresh",
+              },
+            },
+          },
+        ],
+      }),
+    });
+
+    expect(plan.status.defaults.desired).toEqual({
+      primary: "nvidia/b",
+      fallbacks: ["nvidia/c"],
+      image_primary: null,
+      image_fallbacks: [],
+    });
+    expect(plan.status.agents[0]?.desired).toEqual({
+      primary: "nvidia/b",
+      fallbacks: ["nvidia/c"],
+    });
+  });
+
   it("rejects agent policy artifacts whose runtime_context_id does not match runtime context", () => {
     expect(() =>
       buildRuntimeIntegrationPlan({
@@ -726,6 +823,52 @@ describe("runtime-integration", () => {
     });
   });
 
+  it("keeps non-executed policy fields advisory-only during binding resolution", () => {
+    const baselinePlan = buildRuntimeIntegrationPlan({
+      generatedAt: "2026-03-12T11:30:00Z",
+      runtimeContext: makeRuntimeContext(),
+      agentPolicies: makeAgentPolicies(),
+      promotion: makePromotion(),
+      routing: makeRouting(),
+    });
+
+    const advisoryPlan = buildRuntimeIntegrationPlan({
+      generatedAt: "2026-03-12T11:30:00Z",
+      runtimeContext: makeRuntimeContext(),
+      agentPolicies: makeAgentPolicies({
+        default_policy: {
+          ...makeAgentPolicies().default_policy,
+          preference_mode: "speed_first" as const,
+          image_requirement: "require" as const,
+          switching_aggressiveness: "aggressive" as const,
+        },
+        policies: [
+          {
+            ...makeAgentPolicies().policies[0]!,
+            preference_mode: "speed_first" as const,
+            image_requirement: "require" as const,
+            switching_aggressiveness: "aggressive" as const,
+          },
+        ],
+      }),
+      promotion: makePromotion(),
+      routing: makeRouting(),
+    });
+
+    expect(advisoryPlan.status.defaults.desired).toEqual(baselinePlan.status.defaults.desired);
+    expect(advisoryPlan.status.agents[0]?.desired).toEqual(baselinePlan.status.agents[0]?.desired);
+    expect(advisoryPlan.status.defaults.policy_advisories).toEqual([
+      "image_requirement_not_applied",
+      "preference_mode_not_applied",
+      "switching_aggressiveness_not_applied",
+    ]);
+    expect(advisoryPlan.status.agents[0]?.policy_advisories).toEqual([
+      "image_requirement_not_applied",
+      "preference_mode_not_applied",
+      "switching_aggressiveness_not_applied",
+    ]);
+  });
+
   it("applies supported config changes when the model-definition artifact is available", () => {
     const plan = buildRuntimeIntegrationPlan({
       generatedAt: "2026-03-12T11:30:00Z",
@@ -901,6 +1044,29 @@ describe("runtime-integration", () => {
       expect(JSON.parse(statusRaw)).toEqual(plan.status);
       expect(await readFile(integrationLogPath, "utf8").catch(() => "")).toBe("");
       expect(await readFile(switchLogPath, "utf8").catch(() => "")).toBe("");
+    });
+  });
+
+  it("writes operator-facing status without exposing upstream routing or promotion artifacts as status authority", async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), "nvmod-runtime-status-boundary-"));
+    const plan = buildRuntimeIntegrationPlan({
+      generatedAt: "2026-03-12T11:30:00Z",
+      runtimeContext: makeRuntimeContext(),
+      agentPolicies: makeAgentPolicies(),
+      promotion: makePromotion(),
+      routing: makeRouting(),
+    });
+
+    await withProjectRoot(projectRoot, async () => {
+      const statusPath = await writeStatusArtifact(plan.status);
+      const status = JSON.parse(await readFile(statusPath, "utf8")) as Record<string, unknown>;
+
+      expect(status).not.toHaveProperty("routing");
+      expect(status).not.toHaveProperty("promotion");
+      expect(status).not.toHaveProperty("runtime_context");
+      expect(status).not.toHaveProperty("agent_policies");
+      expect(status).toHaveProperty("defaults");
+      expect(status).toHaveProperty("agents");
     });
   });
 });

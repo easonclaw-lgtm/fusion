@@ -41,6 +41,13 @@ This layer does not:
 - `integration apply`
 - `status`
 
+## Operator Guide
+
+For the current local refresh / inspect / apply flow and the primary
+"what happened?" diagnostics path, see:
+
+- `docs/operator_runbook_and_diagnostics_v1.md`
+
 ## Current Limits
 
 - discovery support is currently limited to one local NVIDIA adapter path
@@ -48,7 +55,24 @@ This layer does not:
 - live Gemini advisory validation is manual/opt-in; automated coverage stays fake-backend-backed
 - `agent-policy build` currently accepts explicit JSON/JSON5 input files
 - `model-definitions build` currently requires an explicit local capability-profile input file
-- `integration apply` prefers the canonical model-definition artifact and falls back to direct rendered model definitions only when explicitly supplied
+- `integration apply` treats the canonical OpenClaw model-definition artifact as the authoritative apply-time registration input
+
+## `integration apply` model-definition authority
+
+Normal path:
+
+- build `outputs/openclaw.model_definitions.latest.json`
+- run `integration apply`
+- let Runtime Integration consume the canonical artifact for registration apply
+
+Explicit path:
+
+- `integration apply --model-definitions <path>`
+- expected input is the canonical OpenClaw model-definitions artifact shape
+
+Legacy rendered-definition payloads are not accepted by `integration apply`.
+If `--model-definitions` points at a non-canonical payload, the CLI fails
+deliberately and instructs the operator to provide the canonical artifact shape.
 
 ## Testing
 

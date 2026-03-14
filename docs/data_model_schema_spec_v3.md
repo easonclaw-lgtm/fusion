@@ -146,6 +146,30 @@ Append-only IntegrationAction history.
 ### `audit/switch.changes.jsonl`
 Append-only runtime switch history.
 
+## Artifact Role Matrix
+
+This matrix is the quick reference for artifact role and authority in the
+current repo posture.
+
+| Artifact / Family | Producer | Intended consumers | Audience | Authority class | Key non-responsibilities |
+| --- | --- | --- | --- | --- | --- |
+| `outputs/models.registry.latest.json` | Registry / discovery mapping | Evaluation, Telemetry, Model Definitions, local validation | machine-facing | canonical | not evaluation, scoring, routing, or runtime mutation |
+| `outputs/models.evaluation.latest.json` | Evaluation | scoring/inspection helpers, local validation | machine-facing | canonical | not routing, promotion, or runtime mutation |
+| `outputs/models.scores.latest.json` | Evaluation scoring | Promotion, Routing, local validation | machine-facing | canonical | not promotion legality, routing, or runtime mutation |
+| `outputs/telemetry.latest.json` | Telemetry rollup builder | Promotion, local validation | machine-facing | canonical | not raw history retention replacement, not routing/promotion decisions |
+| `outputs/telemetry.history.jsonl` | Telemetry history appender | replay, retention, rollup recomputation | machine-facing | audit/history | not the latest rollup snapshot, not direct control authority |
+| `outputs/runtime_context.latest.json` | Runtime Context | Agent Policy, Runtime Integration, local validation | machine-facing | canonical | not desired policy, not operator status summary |
+| `outputs/agent_policies.latest.json` | Agent Policy | Runtime Integration, local validation | machine-facing | canonical | not observed state, not routing, not operator status summary |
+| `outputs/promotion.latest.json` | Promotion | Routing, Runtime Integration, local validation | machine-facing | canonical | not scoring input, not routing output, not runtime mutation |
+| `outputs/routing.latest.json` | Routing | Runtime Integration, local validation | machine-facing | canonical | not runtime-context inspection, not runtime mutation, not operator summary |
+| `audit/routing.decisions.jsonl` | Routing decision logger | audit/replay/inspection | machine-facing | audit/history | not latest routing state authority replacement |
+| `outputs/openclaw.model_definitions.latest.json` | Model Definitions | Runtime Integration apply, local validation | machine-facing | canonical adapter input | not scores, routing, or desired-binding authority |
+| `outputs/status.latest.json` | Runtime Integration | Thin CLI `status`, local operators, future operator-facing reporting | operator-facing | derived/operator-facing | not canonical observed state, not policy authority, not routing/promotion authority |
+| `audit/integration.changes.jsonl` | Runtime Integration | audit/replay/inspection | machine-facing | audit/history | not current desired state authority |
+| `audit/switch.changes.jsonl` | Runtime Integration | audit/replay/inspection | machine-facing | audit/history | not current desired state authority |
+| `outputs/ai.discovery_advisories.latest.json` | AI Discovery Advisory | local advisory inspection, backend comparison | operator-facing with structured machine readability | advisory-only | not canonical Registry output, not scoring/routing/promotion/runtime authority |
+| `audit/ai.suggestions.jsonl` | optional AI advisory logger | audit/review of advisory rows | operator-facing with structured machine readability | advisory audit/history | not canonical control authority |
+
 ## Optional Advisory Artifacts
 
 ### `outputs/ai.discovery_advisories.latest.json`
@@ -162,3 +186,5 @@ Optional append-only record of AI advisory suggestions or review rows.
 - adapter version metadata is boundary metadata, not control authority.
 - AI advisory backend metadata may be tracked separately from core artifact policy versions.
 - AI advisory artifacts are optional and advisory-only; they must not become the control authority for scoring, routing, promotion, or runtime mutation.
+- append-only audit logs are inspection and replay surfaces, not replacements for
+  latest canonical snapshots or operator summaries.
