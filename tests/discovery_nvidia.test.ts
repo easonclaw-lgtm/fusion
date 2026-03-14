@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildNvidiaDiscoveryMappedResult,
+  fetchNvidiaDiscoveryMetadata,
   mapNvidiaMetadataToRegistrySourceRecords,
   normalizeNvidiaDiscoveryMetadataEntries,
   type NvidiaDiscoveryMetadata,
@@ -185,5 +186,118 @@ describe("discovery-nvidia", () => {
         nvidia_id: "",
       },
     ])).toThrow("metadata[0].nvidia_id must be a non-empty string.");
+  });
+
+  it("parses the current server-rendered NVIDIA catalog card HTML when embedded JSON is absent", async () => {
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <body>
+          <a href="/models">Models</a>
+          <div class="nv-card-root">
+            <a data-linkbox-overlay="true" href="/nvidia/nemotron-3-nano-30b-a3b">
+              <span>nemotron-3-nano-30b-a3b</span>
+            </a>
+          </div>
+          <div class="nv-card-root">
+            <a data-linkbox-overlay="true" href="/deepseek-ai/deepseek-v3_2">
+              <span>deepseek-v3.2</span>
+            </a>
+          </div>
+        </body>
+      </html>
+    `;
+
+    const metadata = await fetchNvidiaDiscoveryMetadata({
+      fetchImpl: async () =>
+        new Response(html, {
+          status: 200,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+          },
+        }),
+    });
+
+    expect(metadata).toEqual([
+      expect.objectContaining({
+        name: "deepseek-v3.2",
+        nvidia_id: "deepseek-ai/deepseek-v3_2",
+        api_model_id: "deepseek-ai/deepseek-v3_2",
+        family: "deepseek-ai",
+        input_type: "text",
+        availability: true,
+        model_card_url: "https://build.nvidia.com/deepseek-ai/deepseek-v3_2",
+        source: "build.nvidia.com/models",
+        card_extracted: true,
+      }),
+      expect.objectContaining({
+        name: "nemotron-3-nano-30b-a3b",
+        nvidia_id: "nvidia/nemotron-3-nano-30b-a3b",
+        api_model_id: "nvidia/nemotron-3-nano-30b-a3b",
+        family: "nvidia",
+        input_type: "text",
+        availability: true,
+        model_card_url: "https://build.nvidia.com/nvidia/nemotron-3-nano-30b-a3b",
+        source: "build.nvidia.com/models",
+        card_extracted: true,
+      }),
+    ]);
+  });
+
+  it("walks paginated server-rendered catalog pages when the default live catalog is paged", async () => {
+    const page1 = `
+      <html>
+        <body>
+          <a data-linkbox-overlay="true" href="/nvidia/nemotron-3-nano-30b-a3b">
+            <span>nemotron-3-nano-30b-a3b</span>
+          </a>
+          <span>of 2 pages</span>
+        </body>
+      </html>
+    `;
+    const page2 = `
+      <html>
+        <body>
+          <a data-linkbox-overlay="true" href="/deepseek-ai/deepseek-v3_2">
+            <span>deepseek-v3.2</span>
+          </a>
+        </body>
+      </html>
+    `;
+
+    const requestedUrls: string[] = [];
+    const metadata = await fetchNvidiaDiscoveryMetadata({
+      url: "https://build.nvidia.com/models",
+      fetchImpl: async (input) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url === "https://build.nvidia.com/models") {
+          return new Response(page1, {
+            status: 200,
+            headers: {
+              "content-type": "text/html; charset=utf-8",
+            },
+          });
+        }
+        if (url === "https://build.nvidia.com/models?page=2") {
+          return new Response(page2, {
+            status: 200,
+            headers: {
+              "content-type": "text/html; charset=utf-8",
+            },
+          });
+        }
+        return new Response("not found", { status: 404, statusText: "Not Found" });
+      },
+    });
+
+    expect(requestedUrls).toEqual([
+      "https://build.nvidia.com/models",
+      "https://build.nvidia.com/models?page=2",
+    ]);
+    expect(metadata.map((entry) => entry.nvidia_id)).toEqual([
+      "deepseek-ai/deepseek-v3_2",
+      "nvidia/nemotron-3-nano-30b-a3b",
+    ]);
   });
 });

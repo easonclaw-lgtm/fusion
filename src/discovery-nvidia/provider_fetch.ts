@@ -129,6 +129,71 @@ function parseNvidiaCatalogJson(payload: unknown): ProviderNvidiaModelMetadata[]
   });
 }
 
+function decodeHtmlEntities(value: string): string {
+  return value
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, "\"")
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+}
+
+function stripHtml(value: string): string {
+  return decodeHtmlEntities(
+    value
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+}
+
+function parseServerRenderedCatalogHtml(html: string): ProviderNvidiaModelMetadata[] {
+  const cardPattern = /<a\b[^>]*data-linkbox-overlay="true"[^>]*href="\/([^"\/?#]+)\/([^"\/?#]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+  const records = new Map<string, ProviderNvidiaModelMetadata>();
+
+  for (const match of html.matchAll(cardPattern)) {
+    const providerId = decodeHtmlEntities(match[1] ?? "").trim();
+    const modelSlug = decodeHtmlEntities(match[2] ?? "").trim();
+    const name = stripHtml(match[3] ?? "");
+    if (!providerId || !modelSlug) {
+      continue;
+    }
+
+    const nvidiaId = `${providerId}/${modelSlug}`;
+    records.set(nvidiaId, {
+      name: name || modelSlug,
+      nvidia_id: nvidiaId,
+      api_model_id: nvidiaId,
+      family: inferFamily(nvidiaId),
+      context_window: undefined,
+      max_output_tokens: undefined,
+      input_type: inferInputType(name || modelSlug),
+      availability: true,
+      supports_tools: undefined,
+      reasoning: undefined,
+      parser_quirks: inferParserQuirks(nvidiaId),
+      latency_ms: undefined,
+      language_support: undefined,
+      value_sources: undefined,
+      model_card_url: `https://build.nvidia.com/${nvidiaId}`,
+      source: "build.nvidia.com/models",
+      card_extracted: true,
+    });
+  }
+
+  return [...records.values()].sort((a, b) => a.nvidia_id.localeCompare(b.nvidia_id));
+}
+
+function extractCatalogPageCountFromHtml(html: string): number {
+  const match = html.match(/of\s+(\d+)\s+pages/i);
+  if (!match?.[1]) {
+    return 1;
+  }
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isInteger(parsed) && parsed > 1 ? parsed : 1;
+}
+
 function extractCatalogJsonFromHtml(html: string): unknown {
   const match = html.match(/__NEXT_DATA__"\s*type="application\/json">\s*([\s\S]*?)<\/script>/i);
   if (match?.[1]) {
@@ -154,15 +219,37 @@ function extractCatalogJsonFromHtml(html: string): unknown {
   return null;
 }
 
+function parseHtmlCatalogPage(html: string): ProviderNvidiaModelMetadata[] {
+  const extracted = extractCatalogJsonFromHtml(html);
+  const parsedJson = parseNvidiaCatalogJson(extracted);
+  if (parsedJson.length > 0) {
+    return parsedJson;
+  }
+  return parseServerRenderedCatalogHtml(html);
+}
+
+function mergeCatalogPages(pages: ProviderNvidiaModelMetadata[][]): ProviderNvidiaModelMetadata[] {
+  const records = new Map<string, ProviderNvidiaModelMetadata>();
+  for (const page of pages) {
+    for (const record of page) {
+      records.set(record.nvidia_id, record);
+    }
+  }
+  return [...records.values()].sort((a, b) => a.nvidia_id.localeCompare(b.nvidia_id));
+}
+
 export async function fetchNvidiaMetadata(params?: {
   url?: string;
   fetchImpl?: typeof fetch;
 }): Promise<ProviderNvidiaModelMetadata[]> {
   const fetchImpl = params?.fetchImpl ?? fetch;
   const url = params?.url ?? "https://build.nvidia.com/models";
+  const requestHeaders = {
+    accept: "application/json,text/html;q=0.9",
+  };
   const response = await fetchImpl(url, {
     headers: {
-      accept: "application/json,text/html;q=0.9",
+      ...requestHeaders,
     },
   });
   if (!response.ok) {
@@ -175,6 +262,35 @@ export async function fetchNvidiaMetadata(params?: {
   }
 
   const html = await response.text();
-  const extracted = extractCatalogJsonFromHtml(html);
-  return parseNvidiaCatalogJson(extracted);
+  const firstPage = parseHtmlCatalogPage(html);
+  const requestUrl = new URL(url);
+  if (requestUrl.searchParams.has("page")) {
+    return firstPage;
+  }
+  const pageCount = extractCatalogPageCountFromHtml(html);
+  if (pageCount <= 1) {
+    return firstPage;
+  }
+
+  const pages: ProviderNvidiaModelMetadata[][] = [firstPage];
+  for (let page = 2; page <= pageCount; page += 1) {
+    const pageUrl = new URL(url);
+    pageUrl.searchParams.set("page", String(page));
+    const pageResponse = await fetchImpl(pageUrl.toString(), {
+      headers: {
+        ...requestHeaders,
+      },
+    });
+    if (!pageResponse.ok) {
+      throw new Error(`Failed to fetch NVIDIA metadata page ${page} from ${pageUrl}: ${pageResponse.status} ${pageResponse.statusText}`);
+    }
+    const pageContentType = pageResponse.headers.get("content-type") ?? "";
+    if (pageContentType.includes("json")) {
+      pages.push(parseNvidiaCatalogJson(await pageResponse.json()));
+      continue;
+    }
+    pages.push(parseHtmlCatalogPage(await pageResponse.text()));
+  }
+
+  return mergeCatalogPages(pages);
 }
