@@ -2,7 +2,7 @@
 
 The Routing Engine layer consumes deterministic workload offering scores, telemetry rollups, and promotion legality to choose a primary offering plus fallback chain per workload.
 
-In v0.1 it is responsible for computing:
+In the current `v0.2` repo it is responsible for computing:
 
 - selected offering
 - fallback chain
@@ -36,7 +36,7 @@ This layer does not:
 
 ## Internal Model
 
-Routing in v0.1 is intentionally workload-level and stateless:
+Routing is intentionally workload-level and stateless:
 
 - it computes one decision per workload profile
 - it does not consume runtime context yet
@@ -66,7 +66,7 @@ The routing builder currently rejects:
 
 ## Selection Rules
 
-Current v0.1 routing behavior:
+Current routing behavior:
 
 - primary selection uses Active offerings only
 - the highest workload score wins within the Active pool
@@ -77,6 +77,8 @@ Current v0.1 routing behavior:
   - remaining Active offerings first
   - then Backup offerings
 - Candidate and Quarantine offerings are excluded from automatic routing
+- workloads with no scored offerings emit an explicit no-selection decision
+  rather than fabricating a primary
 
 ## Legal Execution Rules
 
@@ -132,12 +134,13 @@ Current tests cover:
 - offering alignment rejection across artifacts
 - deterministic primary selection by workload
 - deterministic fallback ordering
+- explicit no-selection behavior when no scored offering exists for a workload
 - exclusion of Candidate and Quarantine from automatic routing
 - persistence of latest routing and decision-log artifacts
 
 ## Current Limits
 
-Current v0.1 limitations:
+Current limitations:
 
 - no runtime-context-aware routing yet
 - no agent-policy-aware routing yet

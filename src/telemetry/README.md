@@ -1,6 +1,9 @@
 # Runtime Telemetry Module
 
-The Runtime Telemetry layer captures fast-changing operational signals for canonical Registry offerings. In v0.1 it is responsible for normalizing raw probe records, computing deterministic per-offering rollups, classifying freshness, and persisting replayable local artifacts.
+The Runtime Telemetry layer captures fast-changing operational signals for
+canonical Registry offerings. In the current `v0.2` repo it is responsible for
+normalizing raw probe records, computing deterministic per-offering rollups,
+classifying freshness, and persisting replayable local artifacts.
 
 ## Responsibilities
 
@@ -59,7 +62,7 @@ This keeps Runtime Telemetry aligned to canonical Registry outputs and prevents 
 
 ## Rollup Rules
 
-Current v0.1 rollup behavior:
+Current rollup behavior:
 
 - rollups are computed per `offering_id`
 - `success_rate` and `timeout_rate` use all probe rows in the offering group

@@ -1,6 +1,6 @@
 # Local Interface Module
 
-The local interface is a read-only visual inspector over the existing Fusion
+The local interface is an inspection-first local UI over the existing Fusion
 artifact chain and append-only audit logs.
 
 It exists to make the current system easier for a human to inspect without
@@ -40,7 +40,7 @@ Build the interface assets:
 npm run build:interface
 ```
 
-Start the local read-only server:
+Start the local server:
 
 ```bash
 npm run interface
@@ -59,9 +59,9 @@ Optional environment variables:
 
 ## Current shape
 
-v1 intentionally stays small:
+The current shape intentionally stays small:
 
-- tiny local read-only server
+- tiny local server
 - small React + Vite UI
 - fixed JSON endpoints only
 - no mutation controls
@@ -79,6 +79,9 @@ It can:
 - show which safe bootstrap actions are runnable or blocked
 - run a fixed allowlist of existing artifact-generation commands
 - show a small in-memory execution log
+
+This makes the interface practical for a real local root without widening it
+into a generalized control plane.
 
 Current bootstrap allowlist:
 

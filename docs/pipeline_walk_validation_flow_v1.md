@@ -2,8 +2,8 @@
 
 ## Purpose
 
-This document defines the `v0.1.1` pipeline-walk validation flow used to prove
-that the extracted stack works as one connected local system.
+This document defines the fixture-backed pipeline-walk validation flow used to
+prove that the extracted stack works as one connected local system.
 
 It is intentionally narrow:
 
@@ -12,6 +12,13 @@ It is intentionally narrow:
 - one reproducible local execution path
 
 It is not a new orchestration subsystem.
+
+Current `v0.2` note:
+
+- Fusion now also supports a fully real local artifact chain through
+  `integration plan`
+- this document remains useful as the deterministic fixture-backed validation
+  walk for regression testing
 
 ## Reproducible execution path
 
@@ -98,18 +105,17 @@ At the end of the walk:
 
 ## Known limitations visible in this walk
 
-- the representative walk is still proven primarily through fixture-backed tests,
-  even though the Thin CLI now exposes the lower-layer build steps
+- the representative walk is still proven primarily through fixture-backed
+  tests, even though the repo now also supports a fully real chain
 - image requirements and image-model preferences remain advisory in Runtime
   Integration
 - explicit `--model-definitions` input now requires the canonical OpenClaw
   model-definitions artifact shape
 
-## Why this flow exists before the drift review
+## Why this flow still exists
 
-This flow creates concrete evidence for the next `v0.1.1` step:
+This flow creates deterministic evidence for:
 
-- compare original architecture intent
-- compare current extracted implementation
-- identify intentional differences
-- identify unintended drift before any `v0.2` interface or infrastructure work
+- compare architecture intent against the current extracted implementation
+- validate cross-layer artifact handoffs without depending on live providers
+- keep regression coverage stable even as the real `v0.2` operator chain evolves

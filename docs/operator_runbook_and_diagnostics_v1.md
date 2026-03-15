@@ -2,14 +2,13 @@
 
 ## Purpose
 
-This guide documents the current local operator workflow for Fusion without
-introducing new commands, new artifacts, or broader platform assumptions.
+This guide documents the current local operator workflow for Fusion at `v0.2`.
 
 Use it when you need to:
 
-- run the normal local flow
+- run the normal real local flow
 - understand what inputs each step expects
-- know what to inspect after planning or applying
+- know what to inspect after planning
 - answer "what happened?" from the existing artifact and audit surfaces
 
 This guide does not change architecture:
@@ -22,11 +21,11 @@ This guide does not change architecture:
 
 The practical local flow is:
 
-1. build or refresh the required canonical artifacts
-2. run `integration plan`
-3. inspect `outputs/status.latest.json`
-4. run `integration apply` when the plan looks correct
-5. inspect status plus append-only audit logs
+1. build or refresh the required real upstream artifacts
+2. build runtime-facing canonical artifacts
+3. run `integration plan`
+4. inspect `outputs/status.latest.json`
+5. run `integration apply` only when you intentionally want to mutate runtime
 
 ## Step Order
 
@@ -35,7 +34,7 @@ The practical local flow is:
 Run:
 
 ```bash
-npm exec tsx src/cli/index.ts discovery-nvidia build --input-file <snapshot-or-local-input>
+npm exec tsx src/cli/index.ts discovery-nvidia build
 ```
 
 Expected output:
@@ -47,12 +46,66 @@ Inspect first when:
 - model IDs or offerings seem wrong
 - later layers cannot find expected `offering_id` or `model_id` values
 
-### 2. Build baseline evaluation and scores from explicit local evaluation input
+### 2. Build NVIDIA Evaluation evidence
 
 Run:
 
 ```bash
-npm exec tsx src/cli/index.ts evaluation build --input-file <evaluation-input-file>
+npm exec tsx src/cli/index.ts evaluation-evidence-nvidia build
+```
+
+Expected output:
+
+- `outputs/evaluation.nvidia_model_card_evidence.latest.json`
+
+Inspect first when:
+
+- provider-native facts look sparse
+- model-card page capture failed
+- later Evaluation rows are missing corroborating provider evidence
+
+### 3. Build Artificial Analysis Evaluation evidence
+
+Run:
+
+```bash
+npm exec tsx src/cli/index.ts evaluation-evidence-aa build
+```
+
+Expected output:
+
+- `outputs/evaluation.artificial_analysis_evidence.latest.json`
+
+Inspect first when:
+
+- benchmark-backed capability signals look sparse
+- expected offerings did not map from the external source
+- later Evaluation rows are missing numeric workload evidence
+
+### 4. Build fused Evaluation input
+
+Run:
+
+```bash
+npm exec tsx src/cli/index.ts evaluation-producer build
+```
+
+Expected output:
+
+- `outputs/fusion.evaluation_input.latest.json`
+
+Inspect first when:
+
+- an offering should have an Evaluation row but was omitted
+- `confidence` or `compatibility_prior` look inconsistent with source evidence
+- a row has zero supported workload dimensions
+
+### 5. Build canonical Evaluation and score artifacts
+
+Run:
+
+```bash
+npm exec tsx src/cli/index.ts evaluation build --input-file outputs/fusion.evaluation_input.latest.json
 ```
 
 Expected output:
@@ -62,16 +115,34 @@ Expected output:
 
 Inspect first when:
 
-- score-driven eligibility looks wrong
-- a later stage cannot find expected workload score rows
-- provider/model linkage exists in Registry but no score rows were produced
+- supported workload dimensions were dropped unexpectedly
+- score rows are missing for workloads that do have real evidence
+- an offering has no scores because all dimensions are unknown
 
-### 3. Build telemetry history and latest rollups from explicit local telemetry input
+### 6. Build Fusion-owned Telemetry source artifact
 
 Run:
 
 ```bash
-npm exec tsx src/cli/index.ts telemetry build --input-file <telemetry-input-file>
+npm exec tsx src/cli/index.ts telemetry-producer build
+```
+
+Expected output:
+
+- `outputs/fusion.telemetry_input.latest.json`
+
+Inspect first when:
+
+- live probe coverage looks wrong
+- timeout or failure truth looks suspect
+- selected offerings were not probed
+
+### 7. Build Telemetry rollups
+
+Run:
+
+```bash
+npm exec tsx src/cli/index.ts telemetry build --input-file outputs/fusion.telemetry_input.latest.json
 ```
 
 Expected output:
@@ -83,9 +154,9 @@ Inspect first when:
 
 - freshness or latency expectations look wrong
 - promotion pool membership seems inconsistent with recent probes
-- telemetry input may contain unknown offering IDs
+- raw probe input may contain unknown offering IDs
 
-### 4. Build promotion legality from scores and telemetry
+### 8. Build promotion legality from scores and telemetry
 
 Run:
 
@@ -101,9 +172,9 @@ Inspect first when:
 
 - registration legality looks wrong
 - an offering should be routable but is still candidate or quarantine
-- backup eligibility seems inconsistent with score and telemetry state
+- sparse score coverage is being treated as low quality instead of unknown
 
-### 5. Build workload routing from scores, telemetry, and promotion
+### 9. Build workload routing from scores, telemetry, and promotion
 
 Run:
 
@@ -120,9 +191,9 @@ Inspect first when:
 
 - selected primary or fallback chain looks wrong
 - a backup appears missing from routing
-- routing seems to contradict promotion legality
+- routing should emit a no-selection outcome for an unknown workload but does not
 
-### 6. Refresh runtime state when local OpenClaw state changed
+### 10. Refresh runtime state when local OpenClaw state changed
 
 Run:
 
@@ -147,7 +218,7 @@ Inspect first when:
 - current default or agent bindings look wrong
 - session state appears inconsistent
 
-### 7. Build desired policy from explicit local input
+### 11. Build desired policy from explicit local input
 
 Run:
 
@@ -165,7 +236,7 @@ Inspect first when:
 - provider allow-lists or fallback posture seem wrong
 - pinned primary or fallback behavior looks unexpected
 
-### 8. Build canonical OpenClaw model definitions for apply-time registration
+### 12. Build canonical OpenClaw model definitions for apply-time registration
 
 Run:
 
@@ -190,14 +261,18 @@ Inspect first when:
 - apply warns that no canonical model-definition artifact was available
 - a model should be registerable but is missing from OpenClaw apply inputs
 
-### 9. Ensure upstream decision artifacts exist
+### 13. Ensure upstream decision artifacts exist
 
 Before planning or applying, the following machine-facing artifacts should
 already exist:
 
 - `outputs/models.registry.latest.json`
+- `outputs/evaluation.nvidia_model_card_evidence.latest.json`
+- `outputs/evaluation.artificial_analysis_evidence.latest.json`
+- `outputs/fusion.evaluation_input.latest.json`
 - `outputs/models.evaluation.latest.json`
 - `outputs/models.scores.latest.json`
+- `outputs/fusion.telemetry_input.latest.json`
 - `outputs/telemetry.latest.json`
 - `outputs/runtime_context.latest.json`
 - `outputs/agent_policies.latest.json`
@@ -208,7 +283,7 @@ When relevant for registration apply:
 
 - `outputs/openclaw.model_definitions.latest.json`
 
-### 10. Plan reconciliation
+### 14. Plan reconciliation
 
 Run:
 
@@ -237,7 +312,7 @@ Look at:
 - `summary`
   - integration vs switch action counts
 
-### 11. Apply reconciliation
+### 15. Apply reconciliation
 
 Run:
 

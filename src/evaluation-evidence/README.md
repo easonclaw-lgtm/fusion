@@ -82,5 +82,8 @@ The Evaluation producer now owns final row emission from cross-source evidence:
 - NVIDIA provides provider-native corroboration and compatibility facts
 - the producer derives final `confidence` and `compatibility_prior` from
   explicit coverage and corroboration rules
-- rows remain omitted when either source is missing or any required AA
-  capability metric is still absent
+- rows may now be partial when at least one workload dimension has explicit
+  numeric evidence plus honest `confidence` and `compatibility_prior`
+- unsupported workload dimensions remain absent and unknown
+- rows remain omitted when either source is missing, no workload dimensions are
+  supported, or the producer cannot derive row-level semantics honestly

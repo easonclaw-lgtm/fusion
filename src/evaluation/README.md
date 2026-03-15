@@ -27,7 +27,7 @@ This layer does **not** do:
 - live switching
 - OpenClaw mutation
 
-## v0.1 assumptions
+## Current assumptions
 
 - Evaluation inputs use a `0..100` raw scale for capability, confidence, and
   compatibility prior.
@@ -54,7 +54,7 @@ prevents silent drift between layers.
 
 ## Normalization Rules
 
-Current v0.1 normalization rules:
+Current normalization rules:
 - capability, confidence, and compatibility inputs are accepted on a `0..100`
   raw scale
 - normalized artifact outputs are stored on a `0..1` scale
@@ -66,7 +66,7 @@ Current v0.1 normalization rules:
 
 ## Throughput Normalization
 
-Current v0.1 throughput normalization uses these optional inputs:
+Current throughput normalization uses these optional inputs:
 - `rpm_ceiling`
 - `tpm_ceiling`
 - `concurrency_ceiling`
@@ -145,7 +145,7 @@ This command:
 `computeWorkloadOfferingScores()` derives deterministic Workload Offering Scores
 from the normalized evaluation artifact.
 
-Current v0.1 scoring behavior:
+Current scoring behavior:
 - scores are computed only for workload dimensions that are explicitly present
   on the normalized Evaluation row
 - every score row is keyed by `offering_id`, `workload_id`, and `policy_version`

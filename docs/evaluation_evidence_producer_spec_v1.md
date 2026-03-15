@@ -27,18 +27,14 @@ A row is currently eligible only when:
 - the `offering_id` exists in the canonical Registry artifact
 - a matching NVIDIA model-card evidence row exists
 - a matching Artificial Analysis evidence row exists
-- the Artificial Analysis evidence row explicitly supports all six capability
-  dimensions
+- the combined evidence supports at least one workload dimension explicitly
 - the Artificial Analysis evidence row exposes numeric benchmark-backed values
-  for:
-  - `general`
-  - `coding`
-  - `agentic_tools`
-  - `math_reasoning`
-  - `multilingual`
-  - `long_context`
+  for every workload dimension the producer emits
+- the producer can still derive honest row-level `confidence` and
+  `compatibility_prior`
 
-If any of the above is missing, the row is omitted.
+Unsupported workload dimensions remain absent and unknown. If none of the above
+can be satisfied, the row is omitted.
 
 ## Current value ownership
 
@@ -52,6 +48,8 @@ Current producer behavior is intentionally narrow:
   explicit evidence coverage and corroboration rules
 - the producer does not invent or average missing capability semantics when AA
   does not expose them numerically
+- the producer may emit partial rows; downstream scoring emits rows only for the
+  supported workload dimensions that are actually present
 
 ## Output path
 

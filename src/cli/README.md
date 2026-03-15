@@ -2,7 +2,7 @@
 
 The Thin CLI is the execution shell over the extracted control-engine layers.
 
-Its job in v0.1 is to:
+Its current `v0.2` job is to:
 
 - invoke extracted modules in the correct order
 - load and persist canonical artifacts
@@ -89,6 +89,22 @@ For the current local refresh / inspect / apply flow and the primary
 - `agent-policy build` currently accepts explicit JSON/JSON5 input files
 - `model-definitions build` currently requires an explicit local capability-profile input file
 - `integration apply` treats the canonical OpenClaw model-definition artifact as the authoritative apply-time registration input
+
+The current real artifact chain is practical end to end:
+
+1. `discovery-nvidia build`
+2. `evaluation-evidence-nvidia build`
+3. `evaluation-evidence-aa build`
+4. `evaluation-producer build`
+5. `evaluation build`
+6. `telemetry-producer build`
+7. `telemetry build`
+8. `promotion build`
+9. `routing build`
+10. `runtime-context snapshot`
+11. `agent-policy build`
+12. `model-definitions build`
+13. `integration plan`
 
 ## `integration apply` model-definition authority
 
@@ -185,4 +201,7 @@ persistence clearly separated.
 explicit manual or fixture input. `evaluation-semantic-producer build` remains
 available as a bounded supplemental path, but the current preferred real
 producer path is NVIDIA evidence plus Artificial Analysis evidence into the
-Fusion Evaluation producer.
+Fusion Evaluation producer. The producer may now emit partial Evaluation rows
+when at least one workload dimension is explicitly supported; unsupported
+dimensions remain absent and downstream layers consume sparse score coverage
+safely.

@@ -1,7 +1,8 @@
 # Data Model and Schema Specification v3
 
 ## Purpose
-This document defines the first-class persisted objects and artifact contracts for `v0.1` / `v0.1.1`.
+This document defines the first-class persisted objects and artifact contracts
+for the current `v0.2` Fusion repo.
 
 ## Core Entities
 
@@ -265,6 +266,9 @@ Optional append-only record of AI advisory suggestions or review rows.
 - `status.latest.json` is not the canonical home of RuntimeContext. It is an operator summary.
 - `agent_policies.latest.json` must be writable and testable even when OpenClaw is unavailable.
 - `routing.latest.json` must be producible from deterministic fixture inputs.
+- the repo also now supports a fully real artifact chain through
+  `integration plan`; fixture inputs remain useful for validation, not as the
+  only practical execution path
 - adapter version metadata may be tracked separately from core artifact policy versions.
 - adapter version metadata is boundary metadata, not control authority.
 - AI advisory backend metadata may be tracked separately from core artifact policy versions.

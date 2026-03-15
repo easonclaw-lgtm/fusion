@@ -2,7 +2,7 @@
 
 The Promotion Policy layer consumes deterministic workload offering scores plus current telemetry rollups and assigns each offering to a legal execution pool.
 
-In v0.1 it is responsible for computing:
+In the current `v0.2` repo it is responsible for computing:
 
 - pool membership
 - allowed actions
@@ -32,7 +32,7 @@ This layer does not:
 
 ## Internal Model
 
-Promotion in v0.1 is intentionally stateless:
+Promotion is intentionally stateless:
 
 - it consumes current score and telemetry artifacts only
 - it does not depend on prior promotion state
@@ -66,7 +66,7 @@ Score offerings without telemetry are allowed and are classified explicitly as `
 
 ## Score Summary Rules
 
-Current v0.1 promotion summary uses:
+Current promotion summary uses:
 
 - `best_workload_score`
 - `best_workload_id`
@@ -74,10 +74,12 @@ Current v0.1 promotion summary uses:
 - `score_count`
 
 These are derived deterministically from the score artifact per `offering_id`.
+Sparse score coverage is allowed. Missing workload rows stay unknown and do not
+count as low-quality scores.
 
 ## Pool Rules
 
-Current v0.1 thresholds are:
+Current thresholds are:
 
 ### Active
 
@@ -169,11 +171,12 @@ Current tests cover:
   - Quarantine
   - allowed action legality by pool
 - Candidate outcomes for missing or stale telemetry
+- sparse score coverage without treating missing workloads as low scores
 - persistence of `outputs/promotion.latest.json`
 
 ## Current Limits
 
-Current v0.1 limitations:
+Current limitations:
 
 - no history-aware promotion stabilization
 - no anti-flapping logic
