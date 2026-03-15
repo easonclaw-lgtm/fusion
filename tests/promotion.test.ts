@@ -209,6 +209,47 @@ describe("promotion", () => {
     ).toThrow(/missing from the score artifact/);
   });
 
+  it("summarizes only the workload score rows that actually exist", () => {
+    const artifact = buildPromotionArtifact({
+      generatedAt: "2026-03-12T10:00:00Z",
+      scores: makeScoreArtifact([
+        {
+          offering_id: "nvidia::nvidia/deepseek-r1",
+          provider_id: "nvidia",
+          model_id: "nvidia/deepseek-r1",
+          workload_id: "general",
+          score: 0.9,
+          breakdown: { capability: 0, confidence: 0, provider_throughput: 0, compatibility_prior: 0 },
+          policy_version: "baseline-v1",
+          evidence_snapshot_id: "2026-03-12T09:00:00Z",
+        },
+        {
+          offering_id: "nvidia::nvidia/deepseek-r1",
+          provider_id: "nvidia",
+          model_id: "nvidia/deepseek-r1",
+          workload_id: "coding",
+          score: 0.8,
+          breakdown: { capability: 0, confidence: 0, provider_throughput: 0, compatibility_prior: 0 },
+          policy_version: "baseline-v1",
+          evidence_snapshot_id: "2026-03-12T09:00:00Z",
+        },
+      ]),
+      telemetry: makeTelemetryArtifact([
+        makeRollup({
+          offeringId: "nvidia::nvidia/deepseek-r1",
+          freshness: "fresh",
+          sampleCount: 20,
+          successRate: 0.99,
+          timeoutRate: 0.01,
+        }),
+      ]),
+    });
+
+    expect(artifact.rows[0]?.score_count).toBe(2);
+    expect(artifact.rows[0]?.best_workload_id).toBe("general");
+    expect(artifact.rows[0]?.average_workload_score).toBe(0.85);
+  });
+
   it("classifies active, backup, candidate, and quarantine pools deterministically", () => {
     const scores = makeScoreArtifact([
       ...makeScoreRows({

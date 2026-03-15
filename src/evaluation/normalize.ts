@@ -30,12 +30,19 @@ export function normalizeScoreInput(value: number, fieldName: string): number {
 }
 
 export function normalizeCapabilityFeatures(input: CapabilityFeatureInput): NormalizedCapabilityFeatures {
-  return Object.fromEntries(
-    WORKLOAD_IDS.map((workloadId) => [
-      workloadId,
-      normalizeScoreInput(input[workloadId], `capability_features.${workloadId}`),
-    ]),
-  ) as NormalizedCapabilityFeatures;
+  const entries = WORKLOAD_IDS.flatMap((workloadId) => {
+    const value = input[workloadId];
+    if (value == null) {
+      return [];
+    }
+    return [[workloadId, normalizeScoreInput(value, `capability_features.${workloadId}`)] as const];
+  });
+
+  if (entries.length === 0) {
+    throw new Error("At least one capability_features.<workload> value is required.");
+  }
+
+  return Object.fromEntries(entries) as NormalizedCapabilityFeatures;
 }
 
 function normalizeNonNegativeNullable(value: number | null | undefined, fieldName: string): number | null {
@@ -82,4 +89,3 @@ export function normalizeThroughputProfile(input: ThroughputProfileInput): Provi
 export function roundScore(value: number): number {
   return round(value);
 }
-

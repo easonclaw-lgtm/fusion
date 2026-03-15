@@ -5,6 +5,7 @@ The Runtime Telemetry layer captures fast-changing operational signals for canon
 ## Responsibilities
 
 - accept raw probe records keyed by canonical `offering_id`
+- accept the preferred wrapped raw-source artifact `fusion.telemetry_input.v1`
 - validate and normalize telemetry inputs
 - compute deterministic rollups for latency, success, timeout, and freshness
 - persist:
@@ -85,6 +86,66 @@ If an offering has no successful probes, its freshness is `expired`.
 
 Downstream layers must consume `outputs/telemetry.latest.json` or replay from `outputs/telemetry.history.jsonl`. They should not infer runtime latency or freshness directly from ad hoc raw probe files.
 
+## Thin CLI
+
+The current operator-facing path is:
+
+```bash
+npm exec tsx src/cli/index.ts telemetry-producer build
+npm exec tsx src/cli/index.ts telemetry build --input-file <telemetry-input-file>
+```
+
+Where the producer path:
+
+- probes canonical Registry offerings directly
+- emits `outputs/fusion.telemetry_input.latest.json`
+- records explicit success / timeout / failure truth
+
+The rollup path:
+
+- loads the canonical Registry artifact
+- validates explicit raw telemetry records or the wrapped
+  `fusion.telemetry_input.v1` artifact against canonical offering IDs
+- writes `outputs/telemetry.latest.json`
+- appends `outputs/telemetry.history.jsonl`
+
+## Live probe producer boundary
+
+The first Fusion-owned producer path is intentionally narrow:
+
+- one built-in `single_prompt_chat_completion` probe kind
+- NVIDIA provider offerings only
+- explicit timeout via `AbortController`
+- explicit `error_class` only from declared HTTP/error mappings
+
+This path is not a generalized benchmarking framework.
+
+## `telemetry build` command
+
+```bash
+npm exec tsx src/cli/index.ts telemetry build --input-file <telemetry-input-file>
+```
+
+## Preferred real input contract
+
+The preferred real input path is a wrapped Telemetry source artifact with:
+
+- `artifact_type: "fusion.telemetry_input.v1"`
+- `generated_at`
+- `producer`
+- `records`
+
+This keeps Telemetry-source provenance explicit while preserving the existing
+row-level raw probe contract.
+
+Raw arrays and `{ records: [...] }` / `{ telemetry: [...] }` payloads remain
+accepted for tests and local fixtures, but they are not the preferred real
+input shape.
+
+See:
+
+- `docs/telemetry_input_source_artifact_spec_v1.md`
+
 ## Usage
 
 Use `buildTelemetryArtifact()` to derive current rollups from a Registry artifact plus raw records:
@@ -126,3 +187,4 @@ Current tests cover:
 See:
 
 - `tests/telemetry.test.ts`
+- `tests/thin_cli.test.ts`

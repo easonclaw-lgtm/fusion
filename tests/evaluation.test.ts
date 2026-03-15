@@ -296,6 +296,24 @@ describe("evaluation", () => {
     ).toThrow(/capability_features.general/);
   });
 
+  it("rejects evaluation rows with no supported capability dimensions", () => {
+    expect(() =>
+      buildEvaluationArtifact({
+        generatedAt: "2026-03-12T09:10:00Z",
+        registry: makeRegistry(),
+        records: [
+          {
+            offering_id: "nvidia::nvidia/deepseek-r1",
+            capability_features: {},
+            confidence: 80,
+            provider_throughput_profile: {},
+            compatibility_prior: 80,
+          },
+        ],
+      }),
+    ).toThrow(/At least one capability_features/);
+  });
+
   it("computes deterministic workload offering scores", () => {
     const evaluation = buildEvaluationArtifact({
       generatedAt: "2026-03-12T09:10:00Z",
@@ -417,21 +435,18 @@ describe("evaluation", () => {
     ]);
   });
 
-  it("covers the full built-in workload set and stamps policy version on every score row", () => {
+  it("emits score rows only for supported workload dimensions and keeps the full workload profile set", () => {
     const evaluation = buildEvaluationArtifact({
       generatedAt: "2026-03-12T09:10:00Z",
       registry: makeRegistry(),
       records: [
         {
           offering_id: "nvidia::nvidia/deepseek-r1",
-          capability_features: makeCapabilityFeatures({
+          capability_features: {
             general: 80,
             coding: 70,
-            agentic_tools: 60,
-            math_reasoning: 90,
-            multilingual: 50,
             long_context: 40,
-          }),
+          },
           confidence: 85,
           provider_throughput_profile: {},
           compatibility_prior: 95,
@@ -444,13 +459,18 @@ describe("evaluation", () => {
       evaluation,
     });
 
-    expect(scores.scores.map((entry) => entry.workload_id)).toEqual([
+    expect(scores.workload_profiles.map((profile) => profile.id)).toEqual([
+      "general",
+      "coding",
       "agentic_tools",
+      "math_reasoning",
+      "multilingual",
+      "long_context",
+    ]);
+    expect(scores.scores.map((entry) => entry.workload_id)).toEqual([
       "coding",
       "general",
       "long_context",
-      "math_reasoning",
-      "multilingual",
     ]);
     expect(scores.scores.every((entry) => entry.policy_version === BASELINE_SCORE_POLICY_VERSION)).toBe(true);
   });

@@ -3,6 +3,18 @@ import { resolve } from "node:path";
 import JSON5 from "json5";
 import { CapabilityProfileSchema, type CapabilityProfile } from "../core/capability_profile.js";
 import type { NvidiaDiscoveryMetadata } from "../discovery-nvidia/index.js";
+import type {
+  ArtificialAnalysisEvidenceArtifact,
+  NvidiaModelCardEvidenceArtifact,
+  SemanticAnalysisEvidenceInputArtifact,
+  SemanticAnalysisEvidenceInputRecord,
+  SemanticAnalysisEvidenceArtifact,
+} from "../evaluation-evidence/index.js";
+import type {
+  EvaluationInputRecord,
+  EvaluationInputSourceArtifact,
+  ScoreArtifact,
+} from "../evaluation/index.js";
 import type { AgentPolicyArtifact } from "../agent-policy/index.js";
 import {
   normalizeOpenClawModelDefinitionsArtifact,
@@ -13,6 +25,7 @@ import type { RegistryArtifact } from "../registry/index.js";
 import type { RoutingArtifact } from "../routing/index.js";
 import type { RuntimeContextArtifact } from "../runtime-context/index.js";
 import type { StatusArtifact } from "../runtime-integration/index.js";
+import type { TelemetryArtifact, TelemetryInputSourceArtifact, TelemetryRecordInput } from "../telemetry/index.js";
 
 export type AgentPolicyInputFile = {
   defaults?: {
@@ -96,11 +109,27 @@ export async function loadRegistryArtifact(explicitPath?: string): Promise<{ pat
   };
 }
 
+export async function loadScoreArtifact(explicitPath?: string): Promise<{ path: string; artifact: ScoreArtifact }> {
+  const path = resolveArtifactPath(explicitPath, ["outputs", "models.scores.latest.json"]);
+  return {
+    path,
+    artifact: await readJson5File<ScoreArtifact>(path),
+  };
+}
+
 export async function loadRoutingArtifact(explicitPath?: string): Promise<{ path: string; artifact: RoutingArtifact }> {
   const path = resolveArtifactPath(explicitPath, ["outputs", "routing.latest.json"]);
   return {
     path,
     artifact: await readJson5File<RoutingArtifact>(path),
+  };
+}
+
+export async function loadTelemetryArtifact(explicitPath?: string): Promise<{ path: string; artifact: TelemetryArtifact }> {
+  const path = resolveArtifactPath(explicitPath, ["outputs", "telemetry.latest.json"]);
+  return {
+    path,
+    artifact: await readJson5File<TelemetryArtifact>(path),
   };
 }
 
@@ -176,4 +205,180 @@ export async function loadNvidiaDiscoveryInputFile(path: string): Promise<Nvidia
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`Failed to parse NVIDIA discovery input file ${resolvedPath}: ${message}`);
   }
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isWrappedEvaluationInputArtifact(value: unknown): value is EvaluationInputSourceArtifact {
+  return Boolean(value)
+    && typeof value === "object"
+    && (value as { artifact_type?: unknown }).artifact_type === "fusion.evaluation_input.v1";
+}
+
+function validateWrappedEvaluationInputArtifact(
+  artifact: EvaluationInputSourceArtifact,
+  resolvedPath: string,
+): EvaluationInputRecord[] {
+  if (!isNonEmptyString(artifact.generated_at)) {
+    throw new Error(
+      `Evaluation input file ${resolvedPath} with artifact_type "fusion.evaluation_input.v1" must include a non-empty generated_at string.`,
+    );
+  }
+  if (!artifact.producer || typeof artifact.producer !== "object") {
+    throw new Error(
+      `Evaluation input file ${resolvedPath} with artifact_type "fusion.evaluation_input.v1" must include a producer object.`,
+    );
+  }
+  if (!isNonEmptyString(artifact.producer.name)) {
+    throw new Error(
+      `Evaluation input file ${resolvedPath} with artifact_type "fusion.evaluation_input.v1" must include producer.name.`,
+    );
+  }
+  if (!isNonEmptyString(artifact.producer.kind)) {
+    throw new Error(
+      `Evaluation input file ${resolvedPath} with artifact_type "fusion.evaluation_input.v1" must include producer.kind.`,
+    );
+  }
+  if (!Array.isArray(artifact.records)) {
+    throw new Error(
+      `Evaluation input file ${resolvedPath} with artifact_type "fusion.evaluation_input.v1" must include a records array.`,
+    );
+  }
+  return artifact.records;
+}
+
+export async function loadEvaluationInputFile(path: string): Promise<EvaluationInputRecord[]> {
+  const resolvedPath = resolve(path);
+  let parsed: unknown;
+  try {
+    parsed = await readJson5File<unknown>(resolvedPath);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Failed to parse evaluation input file ${resolvedPath}: ${message}`);
+  }
+
+  if (Array.isArray(parsed)) {
+    return parsed as EvaluationInputRecord[];
+  }
+  if (parsed && typeof parsed === "object") {
+    if (isWrappedEvaluationInputArtifact(parsed)) {
+      return validateWrappedEvaluationInputArtifact(parsed, resolvedPath);
+    }
+    if (Array.isArray((parsed as { records?: unknown[] }).records)) {
+      return (parsed as { records: EvaluationInputRecord[] }).records;
+    }
+    if (Array.isArray((parsed as { evaluations?: unknown[] }).evaluations)) {
+      return (parsed as { evaluations: EvaluationInputRecord[] }).evaluations;
+    }
+  }
+
+  throw new Error(
+    `Evaluation input file ${resolvedPath} must contain a fusion.evaluation_input.v1 artifact, an array, { records: [...] }, or { evaluations: [...] } payload.`,
+  );
+}
+
+export async function loadNvidiaModelCardEvidenceArtifact(
+  explicitPath?: string,
+): Promise<{ path: string; artifact: NvidiaModelCardEvidenceArtifact }> {
+  const path = resolveArtifactPath(explicitPath, ["outputs", "evaluation.nvidia_model_card_evidence.latest.json"]);
+  return {
+    path,
+    artifact: await readJson5File<NvidiaModelCardEvidenceArtifact>(path),
+  };
+}
+
+export async function loadArtificialAnalysisEvidenceArtifact(
+  explicitPath?: string,
+): Promise<{ path: string; artifact: ArtificialAnalysisEvidenceArtifact }> {
+  const path = resolveArtifactPath(explicitPath, ["outputs", "evaluation.artificial_analysis_evidence.latest.json"]);
+  return {
+    path,
+    artifact: await readJson5File<ArtificialAnalysisEvidenceArtifact>(path),
+  };
+}
+
+export async function loadSemanticAnalysisEvidenceArtifact(
+  explicitPath?: string,
+): Promise<{ path: string; artifact: SemanticAnalysisEvidenceArtifact }> {
+  const path = resolveArtifactPath(explicitPath, ["outputs", "evaluation.semantic_analysis_evidence.latest.json"]);
+  return {
+    path,
+    artifact: await readJson5File<SemanticAnalysisEvidenceArtifact>(path),
+  };
+}
+
+export async function loadSemanticAnalysisInputFile(
+  path: string,
+): Promise<SemanticAnalysisEvidenceInputArtifact | { records: SemanticAnalysisEvidenceInputRecord[] } | SemanticAnalysisEvidenceInputRecord[]> {
+  const resolvedPath = resolve(path);
+  try {
+    return await readJson5File<
+      SemanticAnalysisEvidenceInputArtifact
+      | { records: SemanticAnalysisEvidenceInputRecord[] }
+      | SemanticAnalysisEvidenceInputRecord[]
+    >(resolvedPath);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Failed to parse semantic analysis input file ${resolvedPath}: ${message}`);
+  }
+}
+
+export async function loadTelemetryInputFile(path: string): Promise<TelemetryRecordInput[]> {
+  const resolvedPath = resolve(path);
+  let parsed: unknown;
+  try {
+    parsed = await readJson5File<unknown>(resolvedPath);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Failed to parse telemetry input file ${resolvedPath}: ${message}`);
+  }
+
+  if (Array.isArray(parsed)) {
+    return parsed as TelemetryRecordInput[];
+  }
+  if (parsed && typeof parsed === "object") {
+    if (
+      (parsed as { artifact_type?: unknown }).artifact_type === "fusion.telemetry_input.v1"
+    ) {
+      const artifact = parsed as TelemetryInputSourceArtifact;
+      if (!isNonEmptyString(artifact.generated_at)) {
+        throw new Error(
+          `Telemetry input file ${resolvedPath} with artifact_type "fusion.telemetry_input.v1" must include a non-empty generated_at string.`,
+        );
+      }
+      if (!artifact.producer || typeof artifact.producer !== "object") {
+        throw new Error(
+          `Telemetry input file ${resolvedPath} with artifact_type "fusion.telemetry_input.v1" must include a producer object.`,
+        );
+      }
+      if (!isNonEmptyString(artifact.producer.name)) {
+        throw new Error(
+          `Telemetry input file ${resolvedPath} with artifact_type "fusion.telemetry_input.v1" must include producer.name.`,
+        );
+      }
+      if (!isNonEmptyString(artifact.producer.kind)) {
+        throw new Error(
+          `Telemetry input file ${resolvedPath} with artifact_type "fusion.telemetry_input.v1" must include producer.kind.`,
+        );
+      }
+      if (!Array.isArray(artifact.records)) {
+        throw new Error(
+          `Telemetry input file ${resolvedPath} with artifact_type "fusion.telemetry_input.v1" must include a records array.`,
+        );
+      }
+      return artifact.records;
+    }
+    if (Array.isArray((parsed as { records?: unknown[] }).records)) {
+      return (parsed as { records: TelemetryRecordInput[] }).records;
+    }
+    if (Array.isArray((parsed as { telemetry?: unknown[] }).telemetry)) {
+      return (parsed as { telemetry: TelemetryRecordInput[] }).telemetry;
+    }
+  }
+
+  throw new Error(
+    `Telemetry input file ${resolvedPath} must contain a fusion.telemetry_input.v1 artifact, an array, { records: [...] }, or { telemetry: [...] } payload.`,
+  );
 }

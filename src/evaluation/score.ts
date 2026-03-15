@@ -10,11 +10,13 @@ export function computeWorkloadOfferingScores(params: {
   const workloadProfiles = params.workloadProfiles ?? DEFAULT_WORKLOAD_PROFILES;
 
   const scores = params.evaluation.evaluations.flatMap((evaluation) =>
-    workloadProfiles.map<WorkloadOfferingScore>((profile) => {
+    workloadProfiles.flatMap<WorkloadOfferingScore>((profile) => {
+      const capability = evaluation.capability_features[profile.capability_dimension];
+      if (capability == null) {
+        return [];
+      }
       const breakdown = {
-        capability: roundScore(
-          evaluation.capability_features[profile.capability_dimension] * profile.weights.capability,
-        ),
+        capability: roundScore(capability * profile.weights.capability),
         confidence: roundScore(evaluation.confidence * profile.weights.confidence),
         provider_throughput: roundScore(
           evaluation.provider_throughput_profile.normalized_score * profile.weights.provider_throughput,
@@ -34,7 +36,7 @@ export function computeWorkloadOfferingScores(params: {
         ),
         breakdown,
         policy_version: BASELINE_SCORE_POLICY_VERSION,
-        evidence_snapshot_id: params.evaluation.generated_at,
+          evidence_snapshot_id: params.evaluation.generated_at,
       };
     }),
   ).sort((a, b) => {
@@ -52,4 +54,3 @@ export function computeWorkloadOfferingScores(params: {
     scores,
   };
 }
-

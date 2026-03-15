@@ -47,7 +47,82 @@ Inspect first when:
 - model IDs or offerings seem wrong
 - later layers cannot find expected `offering_id` or `model_id` values
 
-### 2. Refresh runtime state when local OpenClaw state changed
+### 2. Build baseline evaluation and scores from explicit local evaluation input
+
+Run:
+
+```bash
+npm exec tsx src/cli/index.ts evaluation build --input-file <evaluation-input-file>
+```
+
+Expected output:
+
+- `outputs/models.evaluation.latest.json`
+- `outputs/models.scores.latest.json`
+
+Inspect first when:
+
+- score-driven eligibility looks wrong
+- a later stage cannot find expected workload score rows
+- provider/model linkage exists in Registry but no score rows were produced
+
+### 3. Build telemetry history and latest rollups from explicit local telemetry input
+
+Run:
+
+```bash
+npm exec tsx src/cli/index.ts telemetry build --input-file <telemetry-input-file>
+```
+
+Expected output:
+
+- `outputs/telemetry.history.jsonl`
+- `outputs/telemetry.latest.json`
+
+Inspect first when:
+
+- freshness or latency expectations look wrong
+- promotion pool membership seems inconsistent with recent probes
+- telemetry input may contain unknown offering IDs
+
+### 4. Build promotion legality from scores and telemetry
+
+Run:
+
+```bash
+npm exec tsx src/cli/index.ts promotion build
+```
+
+Expected output:
+
+- `outputs/promotion.latest.json`
+
+Inspect first when:
+
+- registration legality looks wrong
+- an offering should be routable but is still candidate or quarantine
+- backup eligibility seems inconsistent with score and telemetry state
+
+### 5. Build workload routing from scores, telemetry, and promotion
+
+Run:
+
+```bash
+npm exec tsx src/cli/index.ts routing build
+```
+
+Expected output:
+
+- `outputs/routing.latest.json`
+- `audit/routing.decisions.jsonl`
+
+Inspect first when:
+
+- selected primary or fallback chain looks wrong
+- a backup appears missing from routing
+- routing seems to contradict promotion legality
+
+### 6. Refresh runtime state when local OpenClaw state changed
 
 Run:
 
@@ -72,7 +147,7 @@ Inspect first when:
 - current default or agent bindings look wrong
 - session state appears inconsistent
 
-### 3. Build desired policy from explicit local input
+### 7. Build desired policy from explicit local input
 
 Run:
 
@@ -90,7 +165,7 @@ Inspect first when:
 - provider allow-lists or fallback posture seem wrong
 - pinned primary or fallback behavior looks unexpected
 
-### 4. Build canonical OpenClaw model definitions for apply-time registration
+### 8. Build canonical OpenClaw model definitions for apply-time registration
 
 Run:
 
@@ -115,11 +190,15 @@ Inspect first when:
 - apply warns that no canonical model-definition artifact was available
 - a model should be registerable but is missing from OpenClaw apply inputs
 
-### 5. Ensure upstream decision artifacts exist
+### 9. Ensure upstream decision artifacts exist
 
 Before planning or applying, the following machine-facing artifacts should
 already exist:
 
+- `outputs/models.registry.latest.json`
+- `outputs/models.evaluation.latest.json`
+- `outputs/models.scores.latest.json`
+- `outputs/telemetry.latest.json`
 - `outputs/runtime_context.latest.json`
 - `outputs/agent_policies.latest.json`
 - `outputs/promotion.latest.json`
@@ -129,7 +208,7 @@ When relevant for registration apply:
 
 - `outputs/openclaw.model_definitions.latest.json`
 
-### 6. Plan reconciliation
+### 10. Plan reconciliation
 
 Run:
 
@@ -158,7 +237,7 @@ Look at:
 - `summary`
   - integration vs switch action counts
 
-### 7. Apply reconciliation
+### 11. Apply reconciliation
 
 Run:
 

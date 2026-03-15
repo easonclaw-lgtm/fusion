@@ -98,8 +98,8 @@ At the end of the walk:
 
 ## Known limitations visible in this walk
 
-- lower-layer build steps are exercised through extracted module APIs rather than
-  dedicated Thin CLI commands
+- the representative walk is still proven primarily through fixture-backed tests,
+  even though the Thin CLI now exposes the lower-layer build steps
 - image requirements and image-model preferences remain advisory in Runtime
   Integration
 - explicit `--model-definitions` input now requires the canonical OpenClaw

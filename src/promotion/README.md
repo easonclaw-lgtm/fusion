@@ -127,6 +127,16 @@ Current v0.1 thresholds are:
 
 Downstream Routing and Integration layers must consume `outputs/promotion.latest.json` rather than recomputing pool legality from raw scores and telemetry.
 
+## Thin CLI
+
+The current operator-facing path is:
+
+```bash
+npm exec tsx src/cli/index.ts promotion build
+```
+
+Optional explicit artifact paths may be passed with `--scores` and `--telemetry`.
+
 ## Usage
 
 Use `buildPromotionArtifact()` to derive pool membership from score and telemetry artifacts:
@@ -172,3 +182,4 @@ Current v0.1 limitations:
 See:
 
 - `tests/promotion.test.ts`
+- `tests/thin_cli.test.ts`

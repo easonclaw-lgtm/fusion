@@ -10,7 +10,12 @@ export type TelemetryRecordInput = {
   success: boolean;
   timeout: boolean;
   error_class?: string | null;
+  raw_error?: string | null;
   runtime_context_ref?: string | null;
+  measurement_kind?: string | null;
+  first_token_latency_ms?: number | null;
+  total_latency_ms?: number | null;
+  source_ids?: string[];
 };
 
 export type TelemetryRecord = {
@@ -52,5 +57,25 @@ export type TelemetryArtifact = {
 export type TelemetryBuildParams = {
   generatedAt: string;
   registry: RegistryArtifact;
+  records: TelemetryRecordInput[];
+};
+
+export type TelemetryInputSourceArtifactType = "fusion.telemetry_input.v1";
+
+export type TelemetryInputSourceArtifactProducer = {
+  name: string;
+  kind: string;
+  version?: string;
+};
+
+export type TelemetryInputSourceArtifact = {
+  artifact_type: TelemetryInputSourceArtifactType;
+  generated_at: string;
+  producer: TelemetryInputSourceArtifactProducer;
+  registry_generated_at?: string;
+  source_artifacts?: string[];
+  notes?: string[];
+  probe_suite_id?: string;
+  run_id?: string;
   records: TelemetryRecordInput[];
 };

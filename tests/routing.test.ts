@@ -2,7 +2,12 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { ScoreArtifact, WorkloadId, WorkloadOfferingScore } from "../src/evaluation/index.js";
+import {
+  DEFAULT_WORKLOAD_PROFILES,
+  type ScoreArtifact,
+  type WorkloadId,
+  type WorkloadOfferingScore,
+} from "../src/evaluation/index.js";
 import type { PromotionArtifact, PromotionAllowedAction, PromotionPool, PromotionRow } from "../src/promotion/index.js";
 import type { TelemetryArtifact, TelemetryFreshnessClass, TelemetryRollup } from "../src/telemetry/index.js";
 import {
@@ -56,12 +61,12 @@ function makeScoreRows(params: {
   }));
 }
 
-function makeScoreArtifact(scores: WorkloadOfferingScore[]): ScoreArtifact {
+function makeScoreArtifact(scores: WorkloadOfferingScore[], workloadProfiles: ScoreArtifact["workload_profiles"] = []): ScoreArtifact {
   return {
     generated_at: "2026-03-12T10:00:00Z",
     policy_version: "baseline-v1",
     evaluation_generated_at: "2026-03-12T09:55:00Z",
-    workload_profiles: [],
+    workload_profiles: workloadProfiles,
     scores,
   };
 }
@@ -257,6 +262,51 @@ describe("routing", () => {
         ]),
       }),
     ).toThrow(/missing from the promotion artifact/);
+  });
+
+  it("emits an explicit no-selection decision when a workload has no scored offerings", () => {
+    const artifact = buildRoutingArtifact({
+      generatedAt: "2026-03-12T10:15:00Z",
+      scores: makeScoreArtifact(
+        [
+          {
+            offering_id: "nvidia::nvidia/active-a",
+            provider_id: "nvidia",
+            model_id: "nvidia/active-a",
+            workload_id: "general",
+            score: 0.92,
+            breakdown: { capability: 0, confidence: 0, provider_throughput: 0, compatibility_prior: 0 },
+            policy_version: "baseline-v1",
+            evidence_snapshot_id: "2026-03-12T09:00:00Z",
+          },
+        ],
+        DEFAULT_WORKLOAD_PROFILES,
+      ),
+      telemetry: makeTelemetryArtifact([
+        makeRollup({ offeringId: "nvidia::nvidia/active-a", freshness: "fresh" }),
+      ]),
+      promotion: makePromotionArtifact([
+        makePromotionRow({
+          offeringId: "nvidia::nvidia/active-a",
+          pool: "active",
+          allowedActions: ["set", "set-agent", "switch"],
+          freshness: "fresh",
+          bestWorkloadScore: 0.92,
+          averageWorkloadScore: 0.92,
+        }),
+      ]),
+    });
+
+    expect(artifact.decisions.find((decision) => decision.workload_id === "general")?.selected_offering_id).toBe(
+      "nvidia::nvidia/active-a",
+    );
+    expect(artifact.decisions.find((decision) => decision.workload_id === "coding")).toEqual(
+      expect.objectContaining({
+        selected_offering_id: null,
+        fallback_chain: [],
+        reason_codes: ["no_active_offering_available", "active_pool_empty_for_workload"],
+      }),
+    );
   });
 
   it("selects the best active offering and uses remaining active then backup offerings as fallbacks", () => {

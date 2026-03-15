@@ -9,6 +9,7 @@ This repository contains:
 - the NVIDIA discovery adapter
 - the first advisory-only AI discovery review path
 - the Thin CLI used to exercise the local system
+- the local read-only interface used to inspect current artifacts and audit logs
 
 Phase baseline:
 
@@ -22,3 +23,4 @@ See:
 - `design/model_routing_control_engine_architecture_v6.md`
 - `design/fusion_extraction_plan_v1.md`
 - `docs/operator_runbook_and_diagnostics_v1.md`
+- `src/local-interface/README.md`

@@ -8,7 +8,7 @@ export type WorkloadId =
   | "multilingual"
   | "long_context";
 
-export type CapabilityFeatureInput = Record<WorkloadId, number>;
+export type CapabilityFeatureInput = Partial<Record<WorkloadId, number>>;
 
 export type ThroughputProfileInput = {
   rpm_ceiling?: number | null;
@@ -29,7 +29,25 @@ export type EvaluationInputRecord = {
   };
 };
 
-export type NormalizedCapabilityFeatures = Record<WorkloadId, number>;
+export type EvaluationInputSourceArtifactType = "fusion.evaluation_input.v1";
+
+export type EvaluationInputSourceArtifactProducer = {
+  name: string;
+  kind: string;
+  version?: string;
+};
+
+export type EvaluationInputSourceArtifact = {
+  artifact_type: EvaluationInputSourceArtifactType;
+  generated_at: string;
+  producer: EvaluationInputSourceArtifactProducer;
+  registry_generated_at?: string;
+  source_artifacts?: string[];
+  notes?: string[];
+  records: EvaluationInputRecord[];
+};
+
+export type NormalizedCapabilityFeatures = Partial<Record<WorkloadId, number>>;
 
 export type ProviderThroughputProfile = {
   rpm_ceiling: number | null;
@@ -100,4 +118,3 @@ export type EvaluationBuildParams = {
   registry: RegistryArtifact;
   records: EvaluationInputRecord[];
 };
-

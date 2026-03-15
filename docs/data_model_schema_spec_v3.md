@@ -111,10 +111,51 @@ Contains Providers, Models, and Offerings.
 Contains canonical local OpenClaw model definitions for Runtime Integration registration apply.
 
 ### `outputs/models.evaluation.latest.json`
-Contains stable evaluation features.
+Contains stable evaluation features. Capability dimensions may be partial:
+unsupported dimensions stay absent/unknown rather than being persisted as low
+scores.
+
+### `outputs/evaluation.nvidia_model_card_evidence.latest.json`
+Contains source-specific NVIDIA model-card Evaluation evidence. This is a
+machine-facing source artifact, not the canonical Evaluation artifact.
+
+### `outputs/evaluation.artificial_analysis_evidence.latest.json`
+Contains source-specific Artificial Analysis Evaluation evidence. This is a
+machine-facing source artifact, not the canonical Evaluation artifact.
+
+### `outputs/evaluation.semantic_analysis_evidence.latest.json`
+Contains source-specific semantic / artificial-analysis Evaluation evidence.
+This is a machine-facing source artifact, not the canonical Evaluation
+artifact.
+
+It may be produced either from:
+
+- explicit manual / fixture semantic input
+- the Fusion-owned semantic-analysis producer over canonical Registry plus
+  NVIDIA model-card evidence
+
+### `outputs/fusion.evaluation_input.latest.json`
+Contains the latest Fusion-produced `fusion.evaluation_input.v1` source
+artifact. This is a machine-facing source contract, not the canonical
+Evaluation artifact.
+
+### `inputs/fusion.evaluation_input.v1.json`
+Preferred explicit source artifact for real Evaluation input. This is an
+input/source contract, not a canonical latest-state artifact.
+
+### `inputs/fusion.telemetry_input.v1.json`
+Preferred explicit source artifact for real Telemetry input. This is an
+input/source contract, not a canonical latest-state artifact.
+
+### `outputs/fusion.telemetry_input.latest.json`
+Contains the latest Fusion-produced `fusion.telemetry_input.v1` source
+artifact. This is a machine-facing source contract, not the canonical
+Telemetry rollup artifact.
 
 ### `outputs/models.scores.latest.json`
-Contains workload offering scores.
+Contains workload offering scores for the supported workload dimensions only.
+The workload profile set remains fixed, but score rows are emitted only where a
+model has explicit Evaluation coverage.
 
 ### `outputs/runtime_context.latest.json`
 Contains the current RuntimeContext snapshot.
@@ -154,8 +195,13 @@ current repo posture.
 | Artifact / Family | Producer | Intended consumers | Audience | Authority class | Key non-responsibilities |
 | --- | --- | --- | --- | --- | --- |
 | `outputs/models.registry.latest.json` | Registry / discovery mapping | Evaluation, Telemetry, Model Definitions, local validation | machine-facing | canonical | not evaluation, scoring, routing, or runtime mutation |
+| `outputs/evaluation.nvidia_model_card_evidence.latest.json` | Evaluation NVIDIA evidence adapter | Fusion Evaluation producer, local validation | machine-facing | source evidence | not final Evaluation rows, not confidence or compatibility authority |
+| `outputs/evaluation.artificial_analysis_evidence.latest.json` | Evaluation Artificial Analysis adapter | Fusion Evaluation producer, local validation | machine-facing | source evidence | not canonical Evaluation output, not final confidence/compatibility authority |
+| `outputs/evaluation.semantic_analysis_evidence.latest.json` | Evaluation semantic analysis adapter | Fusion Evaluation producer, local validation | machine-facing | source evidence | not canonical Evaluation output, not score authority on its own |
+| `outputs/fusion.evaluation_input.latest.json` | Fusion Evaluation producer | Thin CLI `evaluation build`, local validation | machine-facing | source contract | not canonical Evaluation output, not score output |
 | `outputs/models.evaluation.latest.json` | Evaluation | scoring/inspection helpers, local validation | machine-facing | canonical | not routing, promotion, or runtime mutation |
 | `outputs/models.scores.latest.json` | Evaluation scoring | Promotion, Routing, local validation | machine-facing | canonical | not promotion legality, routing, or runtime mutation |
+| `outputs/fusion.telemetry_input.latest.json` | Fusion Telemetry producer | Thin CLI `telemetry build`, local validation | machine-facing | source contract | not a rollup artifact, not promotion/routing authority |
 | `outputs/telemetry.latest.json` | Telemetry rollup builder | Promotion, local validation | machine-facing | canonical | not raw history retention replacement, not routing/promotion decisions |
 | `outputs/telemetry.history.jsonl` | Telemetry history appender | replay, retention, rollup recomputation | machine-facing | audit/history | not the latest rollup snapshot, not direct control authority |
 | `outputs/runtime_context.latest.json` | Runtime Context | Agent Policy, Runtime Integration, local validation | machine-facing | canonical | not desired policy, not operator status summary |
@@ -169,6 +215,43 @@ current repo posture.
 | `audit/switch.changes.jsonl` | Runtime Integration | audit/replay/inspection | machine-facing | audit/history | not current desired state authority |
 | `outputs/ai.discovery_advisories.latest.json` | AI Discovery Advisory | local advisory inspection, backend comparison | operator-facing with structured machine readability | advisory-only | not canonical Registry output, not scoring/routing/promotion/runtime authority |
 | `audit/ai.suggestions.jsonl` | optional AI advisory logger | audit/review of advisory rows | operator-facing with structured machine readability | advisory audit/history | not canonical control authority |
+
+## Preferred Input Source Artifacts
+
+### `fusion.evaluation_input.v1`
+
+Preferred explicit real-input contract for `evaluation build`.
+
+- producer:
+  - external or local Evaluation-source producer
+  - including the Fusion Evaluation producer over approved evidence artifacts
+- intended consumers:
+  - Thin CLI `evaluation build`
+- audience:
+  - machine-facing input/source contract
+- authority class:
+  - explicit source input, not canonical latest-state authority
+- key non-responsibilities:
+  - not a substitute for `outputs/models.evaluation.latest.json`
+  - not a score artifact
+  - not a telemetry or routing artifact
+
+### `fusion.telemetry_input.v1`
+
+Preferred explicit real-input contract for `telemetry build`.
+
+- producer:
+  - external or local Telemetry-source producer
+- intended consumers:
+  - Thin CLI `telemetry build`
+- audience:
+  - machine-facing input/source contract
+- authority class:
+  - explicit source input, not canonical latest-state authority
+- key non-responsibilities:
+  - not a substitute for `outputs/telemetry.latest.json`
+  - not a rollup artifact
+  - not a promotion or routing artifact
 
 ## Optional Advisory Artifacts
 

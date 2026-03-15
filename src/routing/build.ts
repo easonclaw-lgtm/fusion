@@ -51,13 +51,16 @@ function workloadScoreForOffering(params: {
   offeringId: string;
   workloadId: WorkloadId;
   scoreIndex: Map<string, WorkloadOfferingScore[]>;
-}): WorkloadOfferingScore {
+}): WorkloadOfferingScore | null {
   const offeringScores = params.scoreIndex.get(params.offeringId);
   if (!offeringScores) {
-    throw new Error(`Missing score rows for offering_id "${params.offeringId}".`);
+    return null;
   }
 
   const matching = offeringScores.filter((score) => score.workload_id === params.workloadId);
+  if (matching.length === 0) {
+    return null;
+  }
   if (matching.length !== 1) {
     throw new Error(
       `Expected exactly one workload score for offering_id "${params.offeringId}" and workload "${params.workloadId}".`,
@@ -72,17 +75,24 @@ function sortRouteCandidates(params: {
   scoreIndex: Map<string, WorkloadOfferingScore[]>;
   promotionIndex: Map<string, PromotionRow>;
 }): string[] {
-  return [...params.offeringIds].sort((a, b) => {
+  return [...params.offeringIds]
+    .filter((offeringId) =>
+      workloadScoreForOffering({
+        offeringId,
+        workloadId: params.workloadId,
+        scoreIndex: params.scoreIndex,
+      }) != null)
+    .sort((a, b) => {
     const scoreA = workloadScoreForOffering({
       offeringId: a,
       workloadId: params.workloadId,
       scoreIndex: params.scoreIndex,
-    });
+    })!;
     const scoreB = workloadScoreForOffering({
       offeringId: b,
       workloadId: params.workloadId,
       scoreIndex: params.scoreIndex,
-    });
+    })!;
     if (scoreB.score !== scoreA.score) {
       return scoreB.score - scoreA.score;
     }
@@ -97,12 +107,15 @@ function sortRouteCandidates(params: {
   });
 }
 
-function allWorkloadIds(scoreIndex: Map<string, WorkloadOfferingScore[]>): WorkloadId[] {
+function allWorkloadIds(scores: ScoreArtifact): WorkloadId[] {
+  const fromProfiles = scores.workload_profiles.map((profile) => profile.id);
+  if (fromProfiles.length > 0) {
+    return [...new Set(fromProfiles)].sort((a, b) => a.localeCompare(b));
+  }
+
   const workloadIds = new Set<WorkloadId>();
-  for (const scores of scoreIndex.values()) {
-    for (const score of scores) {
-      workloadIds.add(score.workload_id);
-    }
+  for (const score of scores.scores) {
+    workloadIds.add(score.workload_id);
   }
   return [...workloadIds].sort((a, b) => a.localeCompare(b));
 }
@@ -207,7 +220,7 @@ export function buildRoutingArtifact(params: RoutingBuildParams): RoutingArtifac
     .filter((row) => row.assigned_pool === "backup")
     .map((row) => row.offering_id);
 
-  const decisions = allWorkloadIds(scoreIndex)
+  const decisions = allWorkloadIds(params.scores)
     .map((workloadId) =>
       buildDecision({
         generatedAt: params.generatedAt,

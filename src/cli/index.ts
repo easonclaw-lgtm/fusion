@@ -23,21 +23,63 @@ import {
   normalizeNvidiaDiscoveryMetadataEntries,
 } from "../discovery-nvidia/index.js";
 import {
+  buildEvaluationArtifact,
+  computeWorkloadOfferingScores,
+  writeEvaluationArtifact,
+  writeScoreArtifact,
+} from "../evaluation/index.js";
+import {
+  buildArtificialAnalysisEvidenceArtifact,
+  buildEvaluationInputSourceArtifactFromEvidence,
+  fetchArtificialAnalysisApiModels,
+  fetchArtificialAnalysisPageEvidenceMap,
+  buildNvidiaModelCardEvidenceArtifact,
+  fetchNvidiaModelCardPageEvidenceMap,
+  buildSemanticAnalysisEvidenceArtifact,
+  normalizeSemanticAnalysisEvidenceInput,
+  writeArtificialAnalysisEvidenceArtifact,
+  writeEvaluationInputSourceArtifact,
+  writeNvidiaModelCardEvidenceArtifact,
+  writeSemanticAnalysisEvidenceArtifact,
+} from "../evaluation-evidence/index.js";
+import {
+  buildSemanticAnalysisEvidenceInputFromNvidiaEvidence,
+  createFakeSemanticAnalysisBackend,
+  createGeminiSemanticAnalysisBackend,
+} from "../evaluation-semantic-producer/index.js";
+import {
   buildRegistryArtifact,
   writeRegistryArtifact,
 } from "../registry/index.js";
 import {
   loadAgentPolicyArtifact,
   loadAgentPolicyInputFile,
+  loadArtificialAnalysisEvidenceArtifact,
   loadCapabilityProfilesInputFile,
+  loadEvaluationInputFile,
+  loadNvidiaModelCardEvidenceArtifact,
   loadNvidiaDiscoveryInputFile,
   loadOptionalOpenClawModelDefinitionsArtifact,
   loadPromotionArtifact,
   loadRegistryArtifact,
+  loadScoreArtifact,
+  loadSemanticAnalysisEvidenceArtifact,
+  loadSemanticAnalysisInputFile,
+  loadTelemetryArtifact,
+  loadTelemetryInputFile,
   loadRoutingArtifact,
   loadRuntimeContextArtifact,
   loadStatusArtifact,
 } from "./artifacts.js";
+import {
+  buildPromotionArtifact,
+  writePromotionArtifact,
+} from "../promotion/index.js";
+import {
+  appendRoutingDecisionLog,
+  buildRoutingArtifact,
+  writeRoutingArtifact,
+} from "../routing/index.js";
 import {
   appendIntegrationActions,
   appendSwitchActions,
@@ -49,6 +91,15 @@ import {
   buildRuntimeContextArtifact,
   writeRuntimeContextArtifact,
 } from "../runtime-context/index.js";
+import {
+  appendTelemetryHistory,
+  buildTelemetryArtifact,
+  writeTelemetryArtifact,
+} from "../telemetry/index.js";
+import {
+  buildTelemetryInputSourceArtifactFromProbes,
+  writeTelemetryInputSourceArtifact,
+} from "../telemetry-producer/index.js";
 import {
   filterSwitchableSessions,
   loadOpenClawAgents,
@@ -70,6 +121,7 @@ type ThinCliDeps = {
   writeOpenClawConfig: typeof writeOpenClawConfig;
   loadOpenClawAgents: typeof loadOpenClawAgents;
   loadOpenClawSessions: typeof loadOpenClawSessions;
+  fetchImpl?: typeof fetch;
 };
 
 const defaultDeps: ThinCliDeps = {
@@ -77,6 +129,7 @@ const defaultDeps: ThinCliDeps = {
   writeOpenClawConfig,
   loadOpenClawAgents,
   loadOpenClawSessions,
+  fetchImpl: fetch,
 };
 
 const defaultIO: CliStdIO = {
@@ -101,6 +154,16 @@ function usage(): string {
     "  agent-policy build --policy-file <path> [--runtime-context <path>] [--generated-at <iso>] [--json]",
     "  discovery-nvidia build [--input-file <path>] [--catalog-url <url>] [--generated-at <iso>] [--json]",
     "  ai-discovery-advisory build [--input-file <path>] [--catalog-url <url>] [--generated-at <iso>] [--backend fake|gemini] [--max-rows <n>] [--json]",
+    "  evaluation-evidence-nvidia build [--input-file <path>] [--catalog-url <url>] [--registry <path>] [--generated-at <iso>] [--json]",
+    "  evaluation-evidence-aa build [--api-key-env <name>] [--registry <path>] [--generated-at <iso>] [--json]",
+    "  evaluation-evidence-semantic build --input-file <path> [--registry <path>] [--generated-at <iso>] [--json]",
+    "  evaluation-semantic-producer build --offering-ids <csv> [--registry <path>] [--nvidia-evidence <path>] [--backend fake|gemini] [--api-key-env <name>] [--model-id <id>] [--generated-at <iso>] [--json]",
+    "  evaluation-producer build [--registry <path>] [--nvidia-evidence <path>] [--aa-evidence <path>] [--generated-at <iso>] [--json]",
+    "  evaluation build --input-file <path> [--registry <path>] [--generated-at <iso>] [--json]",
+    "  telemetry-producer build [--registry <path>] [--offering-ids <csv>] [--timeout-ms <ms>] [--sample-count <n>] [--api-key-env <name>] [--base-url <url>] [--runtime-context-ref <id>] [--generated-at <iso>] [--json]",
+    "  telemetry build --input-file <path> [--registry <path>] [--generated-at <iso>] [--json]",
+    "  promotion build [--scores <path>] [--telemetry <path>] [--generated-at <iso>] [--json]",
+    "  routing build [--scores <path>] [--telemetry <path>] [--promotion <path>] [--generated-at <iso>] [--json]",
     "  model-definitions build --profiles-file <path> [--registry <path>] [--generated-at <iso>] [--json]",
     "  integration plan [--runtime-context <path>] [--agent-policies <path>] [--promotion <path>] [--routing <path>] [--generated-at <iso>] [--json]",
     "  integration apply [--config-path <path>] [--runtime-context <path>] [--agent-policies <path>] [--promotion <path>] [--routing <path>] [--model-definitions <canonical-artifact-path>] [--generated-at <iso>] [--json]",
@@ -160,6 +223,18 @@ function optionalPositiveIntegerFlag(flags: Map<string, string | true>, name: st
     throw new Error(`${name} must be a positive integer.`);
   }
   return parsed;
+}
+
+function optionalCsvFlag(flags: Map<string, string | true>, name: string): string[] | undefined {
+  const value = optionalFlag(flags, name);
+  if (value == null) {
+    return undefined;
+  }
+  const parts = value
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  return parts.length > 0 ? parts : undefined;
 }
 
 function print(io: CliStdIO, payload: unknown, json: boolean): void {
@@ -367,6 +442,329 @@ async function runAiDiscoveryAdvisoryBuild(flags: Map<string, string | true>, io
   ].join("\n"), hasFlag(flags, "--json"));
 }
 
+async function runEvaluationEvidenceNvidiaBuild(
+  flags: Map<string, string | true>,
+  deps: ThinCliDeps,
+  io: CliStdIO,
+): Promise<void> {
+  const generatedAt = optionalFlag(flags, "--generated-at") ?? nowIso();
+  const inputFile = optionalFlag(flags, "--input-file");
+  const catalogUrl = optionalFlag(flags, "--catalog-url");
+  const registry = await loadRegistryArtifact(optionalFlag(flags, "--registry"));
+  const metadata = inputFile
+    ? normalizeNvidiaDiscoveryMetadataEntries(await loadNvidiaDiscoveryInputFile(inputFile))
+    : await fetchNvidiaDiscoveryMetadata({ url: catalogUrl, fetchImpl: deps.fetchImpl });
+  const pageEvidenceByModelId = await fetchNvidiaModelCardPageEvidenceMap(metadata, deps.fetchImpl ?? fetch);
+  const artifact = buildNvidiaModelCardEvidenceArtifact({
+    generatedAt,
+    registry: registry.artifact,
+    metadata,
+    inputMode: inputFile ? "snapshot_file" : "live_fetch",
+    sourceUrl: inputFile ? resolve(inputFile) : catalogUrl ?? null,
+    pageEvidenceByModelId,
+  });
+  const path = resolve(process.env.NVMOD_PROJECT_ROOT ?? process.cwd(), "outputs", "evaluation.nvidia_model_card_evidence.latest.json");
+  await writeNvidiaModelCardEvidenceArtifact(path, artifact);
+  print(io, hasFlag(flags, "--json") ? {
+    artifact,
+    paths: {
+      evidence: path,
+    },
+  } : [
+    "EVALUATION EVIDENCE NVIDIA BUILD",
+    `  registry: ${registry.path}`,
+    `  input_mode: ${artifact.input_mode}`,
+    `  source: ${artifact.source_url ?? "configured_nvidia_catalog_url"}`,
+    `  output: ${path}`,
+    `  records: ${artifact.record_count}`,
+    `  unmapped: ${artifact.unmapped_record_count}`,
+  ].join("\n"), hasFlag(flags, "--json"));
+}
+
+async function runEvaluationEvidenceAaBuild(
+  flags: Map<string, string | true>,
+  deps: ThinCliDeps,
+  io: CliStdIO,
+): Promise<void> {
+  const generatedAt = optionalFlag(flags, "--generated-at") ?? nowIso();
+  const registry = await loadRegistryArtifact(optionalFlag(flags, "--registry"));
+  const apiKeyEnvName = optionalFlag(flags, "--api-key-env") ?? "ARTIFICIAL_ANALYSIS_API_KEY";
+  const apiKey = process.env[apiKeyEnvName];
+  if (!apiKey || apiKey.trim().length === 0) {
+    throw new Error(`A non-empty ${apiKeyEnvName} value is required for Artificial Analysis evidence.`);
+  }
+
+  const apiRecords = await fetchArtificialAnalysisApiModels({
+    apiKey,
+    fetchImpl: deps.fetchImpl ?? fetch,
+  });
+  const mappedSlugs = apiRecords
+    .filter((record) => {
+      const candidates = new Set<string>([
+        ...record.host_api_ids,
+        record.creator_slug && record.slug ? `${record.creator_slug}/${record.slug}` : "",
+      ]);
+      return registry.artifact.offerings.some((offering) =>
+        candidates.has(offering.model_id) || candidates.has(offering.provider_specific_name),
+      );
+    })
+    .map((record) => record.slug);
+  const pageEvidenceBySlug = await fetchArtificialAnalysisPageEvidenceMap(mappedSlugs, deps.fetchImpl ?? fetch);
+  const artifact = buildArtificialAnalysisEvidenceArtifact({
+    generatedAt,
+    registry: registry.artifact,
+    apiRecords,
+    pageEvidenceBySlug,
+  });
+  const path = resolve(process.env.NVMOD_PROJECT_ROOT ?? process.cwd(), "outputs", "evaluation.artificial_analysis_evidence.latest.json");
+  await writeArtificialAnalysisEvidenceArtifact(path, artifact);
+  print(io, hasFlag(flags, "--json") ? {
+    artifact,
+    paths: {
+      evidence: path,
+    },
+  } : [
+    "EVALUATION EVIDENCE ARTIFICIAL ANALYSIS BUILD",
+    `  registry: ${registry.path}`,
+    `  api_key_env: ${apiKeyEnvName}`,
+    `  output: ${path}`,
+    `  records: ${artifact.record_count}`,
+    `  unmapped: ${artifact.unmapped_record_count}`,
+  ].join("\n"), hasFlag(flags, "--json"));
+}
+
+async function runEvaluationEvidenceSemanticBuild(flags: Map<string, string | true>, io: CliStdIO): Promise<void> {
+  const inputFile = requireFlag(flags, "--input-file");
+  const generatedAt = optionalFlag(flags, "--generated-at") ?? nowIso();
+  const registry = await loadRegistryArtifact(optionalFlag(flags, "--registry"));
+  const input = normalizeSemanticAnalysisEvidenceInput(await loadSemanticAnalysisInputFile(inputFile));
+  const artifact = buildSemanticAnalysisEvidenceArtifact({
+    generatedAt,
+    registry: registry.artifact,
+    input,
+  });
+  const path = resolve(process.env.NVMOD_PROJECT_ROOT ?? process.cwd(), "outputs", "evaluation.semantic_analysis_evidence.latest.json");
+  await writeSemanticAnalysisEvidenceArtifact(path, artifact);
+  print(io, hasFlag(flags, "--json") ? {
+    artifact,
+    paths: {
+      evidence: path,
+    },
+  } : [
+    "EVALUATION EVIDENCE SEMANTIC BUILD",
+    `  registry: ${registry.path}`,
+    `  input: ${resolve(inputFile)}`,
+    `  output: ${path}`,
+    `  records: ${artifact.record_count}`,
+    `  producer: ${artifact.adapter.name}/${artifact.adapter.kind}`,
+  ].join("\n"), hasFlag(flags, "--json"));
+}
+
+async function runEvaluationSemanticProducerBuild(
+  flags: Map<string, string | true>,
+  deps: ThinCliDeps,
+  io: CliStdIO,
+): Promise<void> {
+  const generatedAt = optionalFlag(flags, "--generated-at") ?? nowIso();
+  const offeringIds = optionalCsvFlag(flags, "--offering-ids");
+  if (!offeringIds || offeringIds.length === 0) {
+    throw new Error("--offering-ids is required.");
+  }
+  const backendName = optionalFlag(flags, "--backend") ?? "gemini";
+  const registry = await loadRegistryArtifact(optionalFlag(flags, "--registry"));
+  const nvidiaEvidence = await loadNvidiaModelCardEvidenceArtifact(optionalFlag(flags, "--nvidia-evidence"));
+  const modelId = optionalFlag(flags, "--model-id");
+  const apiKeyEnv = optionalFlag(flags, "--api-key-env") ?? "GEMINI_API_KEY";
+  const backend = (() => {
+    if (backendName === "fake") {
+      return createFakeSemanticAnalysisBackend();
+    }
+    if (backendName === "gemini") {
+      return createGeminiSemanticAnalysisBackend({
+        apiKey: process.env[apiKeyEnv],
+        modelId,
+        fetchImpl: deps.fetchImpl,
+      });
+    }
+    throw new Error(`Unsupported semantic-analysis backend: ${backendName}`);
+  })();
+  const result = await buildSemanticAnalysisEvidenceInputFromNvidiaEvidence({
+    generatedAt,
+    registry: registry.artifact,
+    nvidiaEvidencePath: nvidiaEvidence.path,
+    nvidiaEvidenceRecords: nvidiaEvidence.artifact.records,
+    offeringIds,
+    backend,
+  });
+  const artifact = buildSemanticAnalysisEvidenceArtifact({
+    generatedAt,
+    registry: registry.artifact,
+    input: normalizeSemanticAnalysisEvidenceInput(result.semanticInput),
+  });
+  const path = resolve(process.env.NVMOD_PROJECT_ROOT ?? process.cwd(), "outputs", "evaluation.semantic_analysis_evidence.latest.json");
+  await writeSemanticAnalysisEvidenceArtifact(path, artifact);
+  print(io, hasFlag(flags, "--json") ? {
+    artifact,
+    selected_offering_count: result.selected_offering_count,
+    emitted_record_count: result.emitted_record_count,
+    omitted_offering_ids: result.omitted_offering_ids,
+    omission_reasons: result.omission_reasons,
+    paths: {
+      evidence: path,
+    },
+  } : [
+    "EVALUATION SEMANTIC PRODUCER BUILD",
+    `  registry: ${registry.path}`,
+    `  nvidia_evidence: ${nvidiaEvidence.path}`,
+    `  backend: ${backend.backend_provider}/${backend.backend_model_id}`,
+    `  output: ${path}`,
+    `  selected: ${result.selected_offering_count}`,
+    `  emitted: ${result.emitted_record_count}`,
+    `  omitted: ${result.omitted_offering_ids.length}`,
+  ].join("\n"), hasFlag(flags, "--json"));
+}
+
+async function runEvaluationProducerBuild(flags: Map<string, string | true>, io: CliStdIO): Promise<void> {
+  const generatedAt = optionalFlag(flags, "--generated-at") ?? nowIso();
+  const registry = await loadRegistryArtifact(optionalFlag(flags, "--registry"));
+  const nvidiaEvidence = await loadNvidiaModelCardEvidenceArtifact(optionalFlag(flags, "--nvidia-evidence"));
+  const aaEvidence = await loadArtificialAnalysisEvidenceArtifact(optionalFlag(flags, "--aa-evidence"));
+  const result = buildEvaluationInputSourceArtifactFromEvidence({
+    generatedAt,
+    registry: registry.artifact,
+    nvidiaEvidence: nvidiaEvidence.artifact,
+    aaEvidence: aaEvidence.artifact,
+    sourceArtifacts: [nvidiaEvidence.path, aaEvidence.path],
+  });
+  const path = resolve(process.env.NVMOD_PROJECT_ROOT ?? process.cwd(), "outputs", "fusion.evaluation_input.latest.json");
+  await writeEvaluationInputSourceArtifact(path, result.artifact);
+  print(io, hasFlag(flags, "--json") ? {
+    artifact: result.artifact,
+    eligible_record_count: result.eligible_record_count,
+    omitted_offering_ids: result.omitted_offering_ids,
+    paths: {
+      evaluation_input: path,
+    },
+  } : [
+    "EVALUATION PRODUCER BUILD",
+    `  registry: ${registry.path}`,
+    `  nvidia_evidence: ${nvidiaEvidence.path}`,
+    `  aa_evidence: ${aaEvidence.path}`,
+    `  output: ${path}`,
+    `  eligible: ${result.eligible_record_count}`,
+    `  omitted: ${result.omitted_offering_ids.length}`,
+  ].join("\n"), hasFlag(flags, "--json"));
+}
+
+async function runEvaluationBuild(flags: Map<string, string | true>, io: CliStdIO): Promise<void> {
+  const inputFile = requireFlag(flags, "--input-file");
+  const generatedAt = optionalFlag(flags, "--generated-at") ?? nowIso();
+  const registry = await loadRegistryArtifact(optionalFlag(flags, "--registry"));
+  const records = await loadEvaluationInputFile(inputFile);
+  const evaluation = buildEvaluationArtifact({
+    generatedAt,
+    registry: registry.artifact,
+    records,
+  });
+  const scores = computeWorkloadOfferingScores({
+    generatedAt,
+    evaluation,
+  });
+  const evaluationPath = await writeEvaluationArtifact(evaluation);
+  const scorePath = await writeScoreArtifact(scores);
+  print(io, hasFlag(flags, "--json") ? {
+    evaluation,
+    scores,
+    paths: {
+      evaluation: evaluationPath,
+      scores: scorePath,
+    },
+  } : [
+    "EVALUATION BUILD",
+    `  registry: ${registry.path}`,
+    `  input: ${resolve(inputFile)}`,
+    `  evaluation: ${evaluationPath}`,
+    `  scores: ${scorePath}`,
+    `  evaluations: ${evaluation.evaluations.length}`,
+    `  score_rows: ${scores.scores.length}`,
+  ].join("\n"), hasFlag(flags, "--json"));
+}
+
+async function runTelemetryProducerBuild(
+  flags: Map<string, string | true>,
+  deps: ThinCliDeps,
+  io: CliStdIO,
+): Promise<void> {
+  const generatedAt = optionalFlag(flags, "--generated-at") ?? nowIso();
+  const registry = await loadRegistryArtifact(optionalFlag(flags, "--registry"));
+  const apiKeyEnvName = optionalFlag(flags, "--api-key-env") ?? "NVIDIA_API_KEY";
+  const apiKey = process.env[apiKeyEnvName];
+  if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
+    throw new Error(`Telemetry producer requires a non-empty API key in env var ${apiKeyEnvName}.`);
+  }
+  const artifact = await buildTelemetryInputSourceArtifactFromProbes({
+    generatedAt,
+    registry: registry.artifact,
+    apiKey,
+    baseUrl: optionalFlag(flags, "--base-url"),
+    timeoutMs: optionalPositiveIntegerFlag(flags, "--timeout-ms"),
+    sampleCount: optionalPositiveIntegerFlag(flags, "--sample-count"),
+    offeringIds: optionalCsvFlag(flags, "--offering-ids"),
+    runtimeContextRef: optionalFlag(flags, "--runtime-context-ref") ?? null,
+    fetchImpl: deps.fetchImpl ?? fetch,
+  });
+  const path = await writeTelemetryInputSourceArtifact(artifact);
+  const successCount = artifact.records.filter((record) => record.success).length;
+  const timeoutCount = artifact.records.filter((record) => record.timeout).length;
+  const failureCount = artifact.records.length - successCount;
+  print(io, hasFlag(flags, "--json") ? {
+    artifact,
+    paths: {
+      telemetry_input: path,
+    },
+  } : [
+    "TELEMETRY PRODUCER BUILD",
+    `  registry: ${registry.path}`,
+    `  api_key_env: ${apiKeyEnvName}`,
+    `  output: ${path}`,
+    `  records: ${artifact.records.length}`,
+    `  success: ${successCount}`,
+    `  failures: ${failureCount}`,
+    `  timeouts: ${timeoutCount}`,
+    `  probe_suite_id: ${artifact.probe_suite_id ?? "none"}`,
+  ].join("\n"), hasFlag(flags, "--json"));
+}
+
+async function runTelemetryBuild(flags: Map<string, string | true>, io: CliStdIO): Promise<void> {
+  const inputFile = requireFlag(flags, "--input-file");
+  const generatedAt = optionalFlag(flags, "--generated-at") ?? nowIso();
+  const registry = await loadRegistryArtifact(optionalFlag(flags, "--registry"));
+  const records = await loadTelemetryInputFile(inputFile);
+  const telemetry = buildTelemetryArtifact({
+    generatedAt,
+    registry: registry.artifact,
+    records,
+  });
+  const telemetryPath = await writeTelemetryArtifact(telemetry);
+  const historyPath = await appendTelemetryHistory(records);
+  print(io, hasFlag(flags, "--json") ? {
+    telemetry,
+    record_count: records.length,
+    paths: {
+      history: historyPath,
+      telemetry: telemetryPath,
+    },
+  } : [
+    "TELEMETRY BUILD",
+    `  registry: ${registry.path}`,
+    `  input: ${resolve(inputFile)}`,
+    `  history: ${historyPath}`,
+    `  output: ${telemetryPath}`,
+    `  records: ${records.length}`,
+    `  rollups: ${telemetry.rollups.length}`,
+  ].join("\n"), hasFlag(flags, "--json"));
+}
+
 async function runModelDefinitionsBuild(flags: Map<string, string | true>, io: CliStdIO): Promise<void> {
   const profilesFile = requireFlag(flags, "--profiles-file");
   const generatedAt = optionalFlag(flags, "--generated-at") ?? nowIso();
@@ -384,6 +782,59 @@ async function runModelDefinitionsBuild(flags: Map<string, string | true>, io: C
     `  profiles: ${resolve(profilesFile)}`,
     `  output: ${path}`,
     `  models: ${artifact.rows.length}`,
+  ].join("\n"), hasFlag(flags, "--json"));
+}
+
+async function runPromotionBuild(flags: Map<string, string | true>, io: CliStdIO): Promise<void> {
+  const generatedAt = optionalFlag(flags, "--generated-at") ?? nowIso();
+  const scores = await loadScoreArtifact(optionalFlag(flags, "--scores"));
+  const telemetry = await loadTelemetryArtifact(optionalFlag(flags, "--telemetry"));
+  const artifact = buildPromotionArtifact({
+    generatedAt,
+    scores: scores.artifact,
+    telemetry: telemetry.artifact,
+  });
+  const path = await writePromotionArtifact(artifact);
+  print(io, hasFlag(flags, "--json") ? artifact : [
+    "PROMOTION BUILD",
+    `  scores: ${scores.path}`,
+    `  telemetry: ${telemetry.path}`,
+    `  output: ${path}`,
+    `  rows: ${artifact.rows.length}`,
+    `  active: ${artifact.pool_counts.active}`,
+    `  backup: ${artifact.pool_counts.backup}`,
+    `  candidate: ${artifact.pool_counts.candidate}`,
+    `  quarantine: ${artifact.pool_counts.quarantine}`,
+  ].join("\n"), hasFlag(flags, "--json"));
+}
+
+async function runRoutingBuild(flags: Map<string, string | true>, io: CliStdIO): Promise<void> {
+  const generatedAt = optionalFlag(flags, "--generated-at") ?? nowIso();
+  const scores = await loadScoreArtifact(optionalFlag(flags, "--scores"));
+  const telemetry = await loadTelemetryArtifact(optionalFlag(flags, "--telemetry"));
+  const promotion = await loadPromotionArtifact(optionalFlag(flags, "--promotion"));
+  const artifact = buildRoutingArtifact({
+    generatedAt,
+    scores: scores.artifact,
+    telemetry: telemetry.artifact,
+    promotion: promotion.artifact,
+  });
+  const path = await writeRoutingArtifact(artifact);
+  const auditPath = await appendRoutingDecisionLog(artifact);
+  print(io, hasFlag(flags, "--json") ? {
+    routing: artifact,
+    paths: {
+      routing: path,
+      audit: auditPath,
+    },
+  } : [
+    "ROUTING BUILD",
+    `  scores: ${scores.path}`,
+    `  telemetry: ${telemetry.path}`,
+    `  promotion: ${promotion.path}`,
+    `  output: ${path}`,
+    `  audit: ${auditPath}`,
+    `  decisions: ${artifact.decisions.length}`,
   ].join("\n"), hasFlag(flags, "--json"));
 }
 
@@ -508,6 +959,46 @@ export async function runThinCli(
     }
     if (command === "ai-discovery-advisory" && subcommand === "build") {
       await runAiDiscoveryAdvisoryBuild(flags, io);
+      return 0;
+    }
+    if (command === "evaluation-evidence-nvidia" && subcommand === "build") {
+      await runEvaluationEvidenceNvidiaBuild(flags, deps, io);
+      return 0;
+    }
+    if (command === "evaluation-evidence-aa" && subcommand === "build") {
+      await runEvaluationEvidenceAaBuild(flags, deps, io);
+      return 0;
+    }
+    if (command === "evaluation-evidence-semantic" && subcommand === "build") {
+      await runEvaluationEvidenceSemanticBuild(flags, io);
+      return 0;
+    }
+    if (command === "evaluation-semantic-producer" && subcommand === "build") {
+      await runEvaluationSemanticProducerBuild(flags, deps, io);
+      return 0;
+    }
+    if (command === "evaluation-producer" && subcommand === "build") {
+      await runEvaluationProducerBuild(flags, io);
+      return 0;
+    }
+    if (command === "evaluation" && subcommand === "build") {
+      await runEvaluationBuild(flags, io);
+      return 0;
+    }
+    if (command === "telemetry-producer" && subcommand === "build") {
+      await runTelemetryProducerBuild(flags, deps, io);
+      return 0;
+    }
+    if (command === "telemetry" && subcommand === "build") {
+      await runTelemetryBuild(flags, io);
+      return 0;
+    }
+    if (command === "promotion" && subcommand === "build") {
+      await runPromotionBuild(flags, io);
+      return 0;
+    }
+    if (command === "routing" && subcommand === "build") {
+      await runRoutingBuild(flags, io);
       return 0;
     }
     if (positionals[0] === "model-definitions" && positionals[1] === "build") {

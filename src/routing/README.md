@@ -92,6 +92,17 @@ That means:
 
 Downstream Runtime Integration should consume `outputs/routing.latest.json` and `audit/routing.decisions.jsonl` rather than re-deriving selection from raw scores, telemetry, or promotion artifacts.
 
+## Thin CLI
+
+The current operator-facing path is:
+
+```bash
+npm exec tsx src/cli/index.ts routing build
+```
+
+Optional explicit artifact paths may be passed with `--scores`, `--telemetry`,
+and `--promotion`.
+
 ## Usage
 
 Use `buildRoutingArtifact()` to derive routing decisions from score, telemetry, and promotion artifacts:
@@ -135,3 +146,4 @@ Current v0.1 limitations:
 See:
 
 - `tests/routing.test.ts`
+- `tests/thin_cli.test.ts`
