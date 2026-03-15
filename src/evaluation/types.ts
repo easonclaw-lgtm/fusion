@@ -8,6 +8,15 @@ export type WorkloadId =
   | "multilingual"
   | "long_context";
 
+export const ALL_WORKLOAD_IDS: WorkloadId[] = [
+  "general",
+  "coding",
+  "agentic_tools",
+  "math_reasoning",
+  "multilingual",
+  "long_context",
+];
+
 export type CapabilityFeatureInput = Partial<Record<WorkloadId, number>>;
 
 export type ThroughputProfileInput = {
@@ -62,6 +71,10 @@ export type EvaluationRecord = {
   provider_id: string;
   model_id: string;
   capability_features: NormalizedCapabilityFeatures;
+  workload_coverage?: {
+    supported_workload_ids: WorkloadId[];
+    unknown_workload_ids: WorkloadId[];
+  };
   confidence: number;
   provider_throughput_profile: ProviderThroughputProfile;
   compatibility_prior: number;

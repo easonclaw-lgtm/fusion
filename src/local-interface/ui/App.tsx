@@ -10,6 +10,9 @@ import type {
   OverviewResponse,
   StatusResponse,
 } from "../shared/contracts.js";
+import type { EvaluationArtifact, WorkloadId } from "../../evaluation/types.js";
+import type { PromotionArtifact } from "../../promotion/types.js";
+import type { RoutingArtifact } from "../../routing/types.js";
 import type { RuntimeIntegrationAction, RuntimeSwitchAction } from "../../runtime-integration/types.js";
 
 type TabKey = "overview" | "artifacts" | "integration" | "audit" | "advisory";
@@ -131,6 +134,98 @@ function freshnessTone(freshness: ArtifactInventoryEntry["freshness"]): string {
 
 function renderJson(value: unknown): string {
   return JSON.stringify(value, null, 2);
+}
+
+function formatWorkloadList(workloadIds: WorkloadId[] | undefined): string {
+  if (!workloadIds || workloadIds.length === 0) {
+    return "none";
+  }
+  return workloadIds.join(", ");
+}
+
+function renderCoverageDetail(selectedArtifactId: string, raw: unknown) {
+  if (selectedArtifactId === "evaluation") {
+    const artifact = raw as EvaluationArtifact;
+    const rows = artifact.evaluations.slice(0, 8);
+    return (
+      <>
+        <h3>Coverage summary</h3>
+        <div className="stack-list">
+          {rows.length === 0 ? <p className="subtle-note">No evaluation rows are present.</p> : rows.map((row) => (
+            <article key={row.offering_id} className="timeline-card">
+              <div className="timeline-head">
+                <strong>{row.model_id}</strong>
+                <span className="mono">{row.offering_id}</span>
+              </div>
+              <p><strong>Supported workloads</strong>: {formatWorkloadList(row.workload_coverage?.supported_workload_ids)}</p>
+              <p><strong>Unknown workloads</strong>: {formatWorkloadList(row.workload_coverage?.unknown_workload_ids)}</p>
+            </article>
+          ))}
+        </div>
+      </>
+    );
+  }
+
+  if (selectedArtifactId === "promotion") {
+    const artifact = raw as PromotionArtifact;
+    return (
+      <>
+        <h3>Coverage summary</h3>
+        <div className="stack-list">
+          {artifact.rows.length === 0 ? <p className="subtle-note">No promotion rows are present.</p> : artifact.rows.slice(0, 8).map((row) => (
+            <article key={row.offering_id} className="timeline-card">
+              <div className="timeline-head">
+                <strong>{row.model_id}</strong>
+                <span className={`badge ${row.assigned_pool === "active" ? "freshness-fresh" : row.assigned_pool === "backup" ? "freshness-aging" : "freshness-missing"}`}>
+                  {row.assigned_pool}
+                </span>
+              </div>
+              <p><strong>Supported workloads</strong>: {formatWorkloadList(row.workload_coverage?.supported_workload_ids)}</p>
+              <p><strong>Unknown workloads</strong>: {formatWorkloadList(row.workload_coverage?.unknown_workload_ids)}</p>
+              <p><strong>Score rows</strong>: {row.score_count}</p>
+            </article>
+          ))}
+        </div>
+      </>
+    );
+  }
+
+  if (selectedArtifactId === "routing") {
+    const artifact = raw as RoutingArtifact;
+    return (
+      <>
+        <h3>Routing coverage</h3>
+        <div className="stack-list">
+          {artifact.decisions.length === 0 ? <p className="subtle-note">No routing decisions are present.</p> : artifact.decisions.slice(0, 8).map((decision) => (
+            <article key={decision.decision_id} className="timeline-card">
+              <div className="timeline-head">
+                <strong>{decision.workload_id}</strong>
+                <span className={`badge ${decision.selected_offering_id ? "freshness-fresh" : "freshness-missing"}`}>
+                  {decision.selected_offering_id ? "selected" : "no selection"}
+                </span>
+              </div>
+              <p><strong>Selected model</strong>: {decision.selected_model_id ?? "none"}</p>
+              <p><strong>Reason codes</strong>: {decision.reason_codes.join(", ") || "none"}</p>
+              {decision.coverage_summary ? (
+                <p>
+                  <strong>Coverage</strong>: active scored {decision.coverage_summary.active_scored_offering_count}/
+                  {decision.coverage_summary.active_legal_offering_count}, backup scored {decision.coverage_summary.backup_scored_offering_count}/
+                  {decision.coverage_summary.backup_legal_offering_count}
+                </p>
+              ) : null}
+              {!decision.selected_offering_id && (decision.coverage_summary?.backup_scored_offering_count ?? 0) > 0 ? (
+                <p className="subtle-note">
+                  Backup coverage exists, but Routing does not fabricate a primary when active workload coverage is unknown.
+                </p>
+              ) : null}
+            </article>
+          ))}
+        </div>
+      </>
+    );
+  }
+
+  return null;
 }
 
 function summarizeBinding(binding: { primary: string | null; fallbacks: string[] }): string {
@@ -656,6 +751,7 @@ export function App() {
                 {selectedArtifactDetail.artifact.error ? <p className="error-text">{selectedArtifactDetail.artifact.error}</p> : null}
                 {selectedArtifactDetail.raw ? (
                   <>
+                    {renderCoverageDetail(selectedArtifactId, selectedArtifactDetail.raw)}
                     <h3>Raw JSON</h3>
                     <pre className="json-block">{renderJson(selectedArtifactDetail.raw)}</pre>
                   </>

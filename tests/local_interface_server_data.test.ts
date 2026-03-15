@@ -77,6 +77,112 @@ describe("local-interface server data", () => {
     await mkdir(join(projectRoot, "outputs"), { recursive: true });
     await mkdir(join(projectRoot, "audit"), { recursive: true });
 
+    await writeJson(join(projectRoot, "outputs", "models.evaluation.latest.json"), {
+      generated_at: "2026-03-14T04:58:00Z",
+      registry_generated_at: "2026-03-14T04:50:00Z",
+      evaluations: [
+        {
+          offering_id: "off-a",
+          provider_id: "nvidia",
+          model_id: "nvidia/a",
+          capability_features: {
+            general: 0.92,
+            coding: 0.88,
+          },
+          workload_coverage: {
+            supported_workload_ids: ["general", "coding"],
+            unknown_workload_ids: ["agentic_tools", "math_reasoning", "multilingual", "long_context"],
+          },
+          confidence: 0.91,
+          provider_throughput_profile: {
+            rpm_ceiling: null,
+            tpm_ceiling: null,
+            concurrency_ceiling: null,
+            burst_score: null,
+            normalized_score: 0.5,
+          },
+          compatibility_prior: 0.89,
+          evidence: {
+            source_ids: [],
+            benchmark_families: [],
+          },
+        },
+      ],
+    });
+
+    await writeJson(join(projectRoot, "outputs", "promotion.latest.json"), {
+      generated_at: "2026-03-14T05:00:30Z",
+      score_generated_at: "2026-03-14T04:59:00Z",
+      telemetry_generated_at: "2026-03-14T05:00:00Z",
+      promotion_policy_version: "promotion-v1",
+      pool_counts: {
+        active: 1,
+        backup: 0,
+        candidate: 0,
+        quarantine: 0,
+      },
+      rows: [
+        {
+          offering_id: "off-a",
+          provider_id: "nvidia",
+          model_id: "nvidia/a",
+          assigned_pool: "active",
+          allowed_actions: ["set", "set-agent", "switch"],
+          reason_codes: ["meets_active_thresholds"],
+          workload_coverage: {
+            supported_workload_ids: ["general", "coding"],
+            unknown_workload_ids: ["agentic_tools", "math_reasoning", "multilingual", "long_context"],
+          },
+          best_workload_id: "general",
+          best_workload_score: 0.92,
+          average_workload_score: 0.9,
+          score_count: 2,
+          freshness_class: "fresh",
+          sample_count: 10,
+          success_rate: 1,
+          timeout_rate: 0,
+        },
+      ],
+    });
+
+    await writeJson(join(projectRoot, "outputs", "routing.latest.json"), {
+      generated_at: "2026-03-14T05:00:45Z",
+      score_generated_at: "2026-03-14T04:59:00Z",
+      telemetry_generated_at: "2026-03-14T05:00:00Z",
+      promotion_generated_at: "2026-03-14T05:00:30Z",
+      routing_policy_version: "routing-v1",
+      decisions: [
+        {
+          decision_id: "coding:none",
+          workload_id: "coding",
+          selected_offering_id: null,
+          selected_provider_id: null,
+          selected_model_id: null,
+          live_routing_score: null,
+          fallback_chain: [],
+          selected_pool: null,
+          allowed_actions: [],
+          reason_codes: ["no_active_offering_available", "no_scored_active_offering_for_workload"],
+          coverage_summary: {
+            active_legal_offering_count: 1,
+            active_scored_offering_count: 0,
+            backup_legal_offering_count: 0,
+            backup_scored_offering_count: 0,
+          },
+          freshness_summary: {
+            selected_offering: null,
+            fallback_chain: {},
+          },
+          score_summary: {
+            workload_score: null,
+            best_workload_score: null,
+            average_workload_score: null,
+          },
+          created_at: "2026-03-14T05:00:45Z",
+        },
+      ],
+    });
+
     await writeJson(join(projectRoot, "outputs", "runtime_context.latest.json"), {
       generated_at: "2026-03-14T05:00:00Z",
       observed_at: "2026-03-14T05:00:00Z",
@@ -211,12 +317,19 @@ describe("local-interface server data", () => {
 
     const overview = await readOverviewResponse();
     const detail = await readArtifactDetail("status");
+    const artifacts = await readArtifactsInventory();
+    const evaluation = artifacts.find((artifact) => artifact.id === "evaluation");
+    const promotion = artifacts.find((artifact) => artifact.id === "promotion");
+    const routing = artifacts.find((artifact) => artifact.id === "routing");
 
     expect(overview.currentRuntimeContextId).toBe("openclaw:test-context");
     expect(overview.latestStatus?.integrationActionCount).toBe(1);
     expect(overview.recentAudits.integrationCount).toBe(1);
     expect(overview.recentAudits.switchCount).toBe(1);
     expect(overview.advisory.present).toBe(true);
+    expect(evaluation?.summary).toBe("1 evaluation rows, 2 supported workload entries");
+    expect(promotion?.summary).toBe("1 active, 0 backup, 0 candidate, 1 partial");
+    expect(routing?.summary).toBe("1 routing decisions, 1 no-selection");
     expect(detail.artifact.role).toBe("derived/operator-facing");
     expect(detail.raw).toBeTruthy();
   });

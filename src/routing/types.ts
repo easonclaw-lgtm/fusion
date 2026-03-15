@@ -6,7 +6,8 @@ export type RoutingReasonCode =
   | "selected_best_active_offering"
   | "selected_with_backup_fallbacks"
   | "no_active_offering_available"
-  | "active_pool_empty_for_workload";
+  | "active_pool_empty_for_workload"
+  | "no_scored_active_offering_for_workload";
 
 export type RoutingDecision = {
   decision_id: string;
@@ -19,6 +20,12 @@ export type RoutingDecision = {
   selected_pool: PromotionPool | null;
   allowed_actions: PromotionAllowedAction[];
   reason_codes: RoutingReasonCode[];
+  coverage_summary?: {
+    active_legal_offering_count: number;
+    active_scored_offering_count: number;
+    backup_legal_offering_count: number;
+    backup_scored_offering_count: number;
+  };
   freshness_summary: {
     selected_offering: TelemetryFreshnessClass | null;
     fallback_chain: Record<string, TelemetryFreshnessClass | null>;

@@ -1,5 +1,10 @@
 import type { RegistryArtifact } from "../registry/index.js";
-import { normalizeCapabilityFeatures, normalizeScoreInput, normalizeThroughputProfile } from "./normalize.js";
+import {
+  buildWorkloadCoverageSummary,
+  normalizeCapabilityFeatures,
+  normalizeScoreInput,
+  normalizeThroughputProfile,
+} from "./normalize.js";
 import type {
   EvaluationArtifact,
   EvaluationBuildParams,
@@ -47,11 +52,13 @@ export function buildEvaluationArtifact(params: EvaluationBuildParams): Evaluati
     if (!offering) {
       throw new Error(`Unknown offering_id "${record.offering_id}" for evaluation input.`);
     }
+    const capabilityFeatures = normalizeCapabilityFeatures(record.capability_features);
     return {
       offering_id: offering.offering_id,
       provider_id: offering.provider_id,
       model_id: offering.model_id,
-      capability_features: normalizeCapabilityFeatures(record.capability_features),
+      capability_features: capabilityFeatures,
+      workload_coverage: buildWorkloadCoverageSummary(capabilityFeatures),
       confidence: normalizeScoreInput(record.confidence, "confidence"),
       provider_throughput_profile: normalizeThroughputProfile(record.provider_throughput_profile),
       compatibility_prior: normalizeScoreInput(record.compatibility_prior, "compatibility_prior"),
@@ -68,4 +75,3 @@ export function buildEvaluationArtifact(params: EvaluationBuildParams): Evaluati
     evaluations,
   };
 }
-

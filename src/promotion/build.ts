@@ -1,4 +1,4 @@
-import type { ScoreArtifact, WorkloadId, WorkloadOfferingScore } from "../evaluation/index.js";
+import { ALL_WORKLOAD_IDS, type ScoreArtifact, type WorkloadId, type WorkloadOfferingScore } from "../evaluation/index.js";
 import type { TelemetryArtifact, TelemetryRollup } from "../telemetry/index.js";
 import { allowedActionsForPool, PROMOTION_POLICY_VERSION, PROMOTION_THRESHOLDS } from "./policy.js";
 import type { PromotionArtifact, PromotionBuildParams, PromotionReasonCode, PromotionRow } from "./types.js";
@@ -11,6 +11,10 @@ type ScoreSummary = {
   offering_id: string;
   provider_id: string;
   model_id: string;
+  workload_coverage: {
+    supported_workload_ids: WorkloadId[];
+    unknown_workload_ids: WorkloadId[];
+  };
   best_workload_id: WorkloadId;
   best_workload_score: number;
   average_workload_score: number;
@@ -59,6 +63,14 @@ function summarizeScores(scores: ScoreArtifact["scores"]): ScoreSummary[] {
       offering_id: offeringId,
       provider_id: first.provider_id,
       model_id: first.model_id,
+      workload_coverage: {
+        supported_workload_ids: ALL_WORKLOAD_IDS.filter((workloadId) =>
+          offeringScores.some((score) => score.workload_id === workloadId)
+        ),
+        unknown_workload_ids: ALL_WORKLOAD_IDS.filter((workloadId) =>
+          !offeringScores.some((score) => score.workload_id === workloadId)
+        ),
+      },
       best_workload_id: best!.workload_id,
       best_workload_score: best!.score,
       average_workload_score: round(
@@ -94,6 +106,7 @@ function classifyPromotionRow(params: {
       assigned_pool: "candidate",
       allowed_actions: allowedActionsForPool("candidate"),
       reason_codes: reasonCodes,
+      workload_coverage: params.score.workload_coverage,
       best_workload_id: params.score.best_workload_id,
       best_workload_score: params.score.best_workload_score,
       average_workload_score: params.score.average_workload_score,
@@ -128,6 +141,7 @@ function classifyPromotionRow(params: {
       assigned_pool: "quarantine",
       allowed_actions: allowedActionsForPool("quarantine"),
       reason_codes: reasonCodes,
+      workload_coverage: params.score.workload_coverage,
       best_workload_id: params.score.best_workload_id,
       best_workload_score: params.score.best_workload_score,
       average_workload_score: params.score.average_workload_score,
@@ -145,6 +159,7 @@ function classifyPromotionRow(params: {
       assigned_pool: "candidate",
       allowed_actions: allowedActionsForPool("candidate"),
       reason_codes: reasonCodes,
+      workload_coverage: params.score.workload_coverage,
       best_workload_id: params.score.best_workload_id,
       best_workload_score: params.score.best_workload_score,
       average_workload_score: params.score.average_workload_score,
@@ -162,6 +177,7 @@ function classifyPromotionRow(params: {
       assigned_pool: "candidate",
       allowed_actions: allowedActionsForPool("candidate"),
       reason_codes: reasonCodes,
+      workload_coverage: params.score.workload_coverage,
       best_workload_id: params.score.best_workload_id,
       best_workload_score: params.score.best_workload_score,
       average_workload_score: params.score.average_workload_score,
@@ -185,6 +201,7 @@ function classifyPromotionRow(params: {
       assigned_pool: "active",
       allowed_actions: allowedActionsForPool("active"),
       reason_codes: reasonCodes,
+      workload_coverage: params.score.workload_coverage,
       best_workload_id: params.score.best_workload_id,
       best_workload_score: params.score.best_workload_score,
       average_workload_score: params.score.average_workload_score,
@@ -208,6 +225,7 @@ function classifyPromotionRow(params: {
       assigned_pool: "backup",
       allowed_actions: allowedActionsForPool("backup"),
       reason_codes: reasonCodes,
+      workload_coverage: params.score.workload_coverage,
       best_workload_id: params.score.best_workload_id,
       best_workload_score: params.score.best_workload_score,
       average_workload_score: params.score.average_workload_score,
@@ -224,6 +242,7 @@ function classifyPromotionRow(params: {
     assigned_pool: "candidate",
     allowed_actions: allowedActionsForPool("candidate"),
     reason_codes: reasonCodes,
+    workload_coverage: params.score.workload_coverage,
     best_workload_id: params.score.best_workload_id,
     best_workload_score: params.score.best_workload_score,
     average_workload_score: params.score.average_workload_score,

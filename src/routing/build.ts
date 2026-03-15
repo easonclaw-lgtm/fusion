@@ -157,8 +157,19 @@ function buildDecision(params: {
   ];
 
   const reasonCodes: RoutingReasonCode[] = [];
+  const coverageSummary = {
+    active_legal_offering_count: params.activeCandidates.length,
+    active_scored_offering_count: rankedActive.length,
+    backup_legal_offering_count: params.backupCandidates.length,
+    backup_scored_offering_count: rankedBackup.length,
+  };
   if (!selectedOfferingId) {
-    reasonCodes.push("no_active_offering_available", "active_pool_empty_for_workload");
+    reasonCodes.push("no_active_offering_available");
+    if (params.activeCandidates.length === 0) {
+      reasonCodes.push("active_pool_empty_for_workload");
+    } else {
+      reasonCodes.push("no_scored_active_offering_for_workload");
+    }
   } else {
     reasonCodes.push("selected_best_active_offering");
     if (rankedBackup.length > 0) {
@@ -181,6 +192,7 @@ function buildDecision(params: {
     selected_pool: selectedPromotion?.assigned_pool ?? null,
     allowed_actions: selectedPromotion?.allowed_actions ?? [],
     reason_codes: reasonCodes,
+    coverage_summary: coverageSummary,
     freshness_summary: {
       selected_offering: selectedOfferingId ? params.telemetryIndex.get(selectedOfferingId)?.freshness_class ?? null : null,
       fallback_chain: Object.fromEntries(

@@ -21,6 +21,10 @@ export type PromotionRow = {
   assigned_pool: PromotionPool;
   allowed_actions: PromotionAllowedAction[];
   reason_codes: PromotionReasonCode[];
+  workload_coverage?: {
+    supported_workload_ids: WorkloadId[];
+    unknown_workload_ids: WorkloadId[];
+  };
   best_workload_id: WorkloadId;
   best_workload_score: number;
   average_workload_score: number;

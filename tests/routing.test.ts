@@ -304,7 +304,13 @@ describe("routing", () => {
       expect.objectContaining({
         selected_offering_id: null,
         fallback_chain: [],
-        reason_codes: ["no_active_offering_available", "active_pool_empty_for_workload"],
+        reason_codes: ["no_active_offering_available", "no_scored_active_offering_for_workload"],
+        coverage_summary: {
+          active_legal_offering_count: 1,
+          active_scored_offering_count: 0,
+          backup_legal_offering_count: 0,
+          backup_scored_offering_count: 0,
+        },
       }),
     );
   });

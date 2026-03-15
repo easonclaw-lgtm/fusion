@@ -5,15 +5,7 @@ import type {
   ThroughputProfileInput,
   WorkloadId,
 } from "./types.js";
-
-const WORKLOAD_IDS: WorkloadId[] = [
-  "general",
-  "coding",
-  "agentic_tools",
-  "math_reasoning",
-  "multilingual",
-  "long_context",
-];
+import { ALL_WORKLOAD_IDS as WORKLOAD_IDS } from "./types.js";
 
 function round(value: number): number {
   return Number(value.toFixed(6));
@@ -88,4 +80,15 @@ export function normalizeThroughputProfile(input: ThroughputProfileInput): Provi
 
 export function roundScore(value: number): number {
   return round(value);
+}
+
+export function buildWorkloadCoverageSummary(capabilityFeatures: Partial<Record<WorkloadId, number>>): {
+  supported_workload_ids: WorkloadId[];
+  unknown_workload_ids: WorkloadId[];
+} {
+  const supportedWorkloadIds = WORKLOAD_IDS.filter((workloadId) => capabilityFeatures[workloadId] != null);
+  return {
+    supported_workload_ids: supportedWorkloadIds,
+    unknown_workload_ids: WORKLOAD_IDS.filter((workloadId) => !supportedWorkloadIds.includes(workloadId)),
+  };
 }

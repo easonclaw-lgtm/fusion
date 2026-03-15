@@ -220,6 +220,17 @@ describe("evaluation", () => {
         multilingual: 0.5,
         long_context: 0.4,
       },
+      workload_coverage: {
+        supported_workload_ids: [
+          "general",
+          "coding",
+          "agentic_tools",
+          "math_reasoning",
+          "multilingual",
+          "long_context",
+        ],
+        unknown_workload_ids: [],
+      },
       confidence: 0.85,
       provider_throughput_profile: {
         rpm_ceiling: 600,
@@ -268,6 +279,41 @@ describe("evaluation", () => {
     expect(artifact.evaluations[0]?.evidence).toEqual({
       source_ids: [],
       benchmark_families: [],
+    });
+    expect(artifact.evaluations[0]?.workload_coverage).toEqual({
+      supported_workload_ids: [
+        "general",
+        "coding",
+        "agentic_tools",
+        "math_reasoning",
+        "multilingual",
+        "long_context",
+      ],
+      unknown_workload_ids: [],
+    });
+  });
+
+  it("records supported and unknown workloads for partial rows", () => {
+    const artifact = buildEvaluationArtifact({
+      generatedAt: "2026-03-12T09:10:00Z",
+      registry: makeRegistry(),
+      records: [
+        {
+          offering_id: "nvidia::nvidia/deepseek-r1",
+          capability_features: {
+            general: 80,
+            coding: 70,
+          },
+          confidence: 85,
+          provider_throughput_profile: {},
+          compatibility_prior: 95,
+        },
+      ],
+    });
+
+    expect(artifact.evaluations[0]?.workload_coverage).toEqual({
+      supported_workload_ids: ["general", "coding"],
+      unknown_workload_ids: ["agentic_tools", "math_reasoning", "multilingual", "long_context"],
     });
   });
 

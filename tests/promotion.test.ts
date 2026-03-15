@@ -248,6 +248,10 @@ describe("promotion", () => {
     expect(artifact.rows[0]?.score_count).toBe(2);
     expect(artifact.rows[0]?.best_workload_id).toBe("general");
     expect(artifact.rows[0]?.average_workload_score).toBe(0.85);
+    expect(artifact.rows[0]?.workload_coverage).toEqual({
+      supported_workload_ids: ["general", "coding"],
+      unknown_workload_ids: ["agentic_tools", "math_reasoning", "multilingual", "long_context"],
+    });
   });
 
   it("classifies active, backup, candidate, and quarantine pools deterministically", () => {

@@ -80,12 +80,20 @@ function summarizeJsonArtifact(id: string, payload: ArtifactRawPayload | unknown
     return null;
   }
 
-  const record = payload as Record<string, unknown>;
+    const record = payload as Record<string, unknown>;
   switch (id) {
     case "registry":
       return `${Array.isArray(record.providers) ? record.providers.length : 0} providers, ${Array.isArray(record.models) ? record.models.length : 0} models, ${Array.isArray(record.offerings) ? record.offerings.length : 0} offerings`;
-    case "evaluation":
-      return `${Array.isArray(record.evaluations) ? record.evaluations.length : 0} evaluation rows`;
+    case "evaluation": {
+      const evaluations = Array.isArray(record.evaluations) ? record.evaluations as Array<{ workload_coverage?: { supported_workload_ids?: unknown[] } }> : [];
+      const supportedWorkloadCount = evaluations.reduce((sum, row) => {
+        const supported = Array.isArray(row.workload_coverage?.supported_workload_ids)
+          ? row.workload_coverage?.supported_workload_ids.length ?? 0
+          : 0;
+        return sum + supported;
+      }, 0);
+      return `${evaluations.length} evaluation rows, ${supportedWorkloadCount} supported workload entries`;
+    }
     case "scores":
       return `${Array.isArray(record.scores) ? record.scores.length : 0} workload scores`;
     case "telemetry":
@@ -96,10 +104,17 @@ function summarizeJsonArtifact(id: string, payload: ArtifactRawPayload | unknown
       return `${Array.isArray(record.policies) ? record.policies.length : 0} agent records`;
     case "promotion": {
       const poolCounts = record.pool_counts as Record<string, number> | undefined;
-      return `${poolCounts?.active ?? 0} active, ${poolCounts?.backup ?? 0} backup, ${poolCounts?.candidate ?? 0} candidate`;
+      const rows = Array.isArray(record.rows) ? record.rows as Array<{ workload_coverage?: { unknown_workload_ids?: unknown[] } }> : [];
+      const partialCoverageCount = rows.filter((row) =>
+        Array.isArray(row.workload_coverage?.unknown_workload_ids) && (row.workload_coverage?.unknown_workload_ids.length ?? 0) > 0
+      ).length;
+      return `${poolCounts?.active ?? 0} active, ${poolCounts?.backup ?? 0} backup, ${poolCounts?.candidate ?? 0} candidate, ${partialCoverageCount} partial`;
     }
-    case "routing":
-      return `${Array.isArray(record.decisions) ? record.decisions.length : 0} routing decisions`;
+    case "routing": {
+      const decisions = Array.isArray(record.decisions) ? record.decisions as Array<{ selected_offering_id?: string | null }> : [];
+      const noSelectionCount = decisions.filter((decision) => decision.selected_offering_id == null).length;
+      return `${decisions.length} routing decisions, ${noSelectionCount} no-selection`;
+    }
     case "model-definitions": {
       const summary = record.summary as { model_count?: number } | undefined;
       return `${summary?.model_count ?? 0} model definitions`;
